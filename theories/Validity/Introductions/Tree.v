@@ -87,46 +87,20 @@ Section TreeElimValid.
     (VP : [Γ ,, tTree ||-v<l> P ≅ Q| VΓT]) :
     [Γ ||-v<l> elimLeafHypTy' Γ P  ≅ elimLeafHypTy' Γ Q | VΓ].
   Proof.
-    unshelve eapply PiValid.
-    1: eapply natValid.
-    eapply substLiftS; tea.
-    eapply leafValid'; [easy|].
-    exact (var0Valid' _ _).
+    constructor; intros.
+    erewrite <- ! subst_elimLeafHypTy'.
+    now eapply elimLeafHypTyRed,
+      (Lambda.validPolyRed VT).
   Qed.
 
   Lemma elimNodeHypTyValid {P Q}
     (VP : [Γ ,, tTree ||-v<l> P ≅ Q| VΓT]) :
     [Γ ||-v<l> elimNodeHypTy' Γ P  ≅ elimNodeHypTy' Γ Q | VΓ].
   Proof.
-    unshelve eapply PiValid.
-    1: eapply natValid.
-    unshelve eapply PiValid.
-    1: eapply treeValid.
-    unshelve eapply PiValid.
-    1: eapply treeValid.
-    eapply simpleArr'Valid.
-    { rewrite !wk_comp_ren_on with (H:=Q), !wk_comp_ren_on with (H:=P).
-      unshelve eapply substS, var1Valid'; [ |eapply treeValid |].
-      eapply wkValidTy, VP. }
-(*     rewrite 2to_subst_sound, !wk_subst_comp_on.
-    eapply wkValidTy.
-    replace P⟨upRen_term_term ↑⟩ with P⟨wk_up (Δ:=Γ) tTree (wk1 tNat)⟩ by now bsimpl.
-    replace Q⟨upRen_term_term ↑⟩ with Q⟨wk_up (Δ:=Γ) tTree (wk1 tNat)⟩ by now bsimpl.
-    now eapply wkValidTy.
-    eassert (hupup : forall t, t⟨upRen_term_term ↑⟩⟨upRen_term_term ↑⟩ = t⟨wk_up (Δ:=Γ) tTree (wk1 tNat)⟩⟨wk_up (Δ:=Γ,,tNat) tTree (wk1 tTree)⟩) by (intros; now bsimpl). *)
-    eapply simpleArr'Valid.
-    { rewrite !wk_comp_ren_on with (H:=Q), !wk_comp_ren_on with (H:=P).
-      unshelve eapply substS, var0Valid'; [ |eapply treeValid |].
-      eapply wkValidTy, VP. }
-    eapply substS, nodeValid.
-    { rewrite !wk_comp_ren_on with (H:=Q), !wk_comp_ren_on with (H:=P).
-      eapply wkValidTy, VP. }
-    + eapply varnValid.
-      eapply in_there' with (A:=tNat), in_there' with (A:=tNat), in_here'.
-    + eapply varnValid.
-      eapply in_there' with (A:=tTree), in_here'.
-    + eapply varnValid.
-      constructor.
+    constructor; intros.
+    erewrite <- ! subst_elimNodeHypTy'.
+    now eapply elimNodeHypTyRed,
+      (Lambda.validPolyRed VT).
   Qed.
 
   Lemma treeElimCongValid {P P' hl hl' hn hn'}
@@ -138,21 +112,12 @@ Section TreeElimValid.
     (VPt := substS VP Vt)
     : [Γ ||-v<l> tTreeElim P hl hn t ≅ tTreeElim P' hl' hn' t' : _ | VΓ | VPt].
   Proof.
-    pose proof (elimLeafHypTyValid VP).
-    pose proof (elimNodeHypTyValid VP).
-    constructor; intros; instValid Vσσ'; epose proof (Vuσ := liftSubst' VT Vσσ').
-    instValid Vuσ.
+    constructor; intros; instValid Vσσ'.
     change (tTreeElim ?P ?hl ?hn ?t)[?σ] with (tTreeElim P[up_subst σ] hl[σ] hn[σ] t[σ]).
     eapply irrLREq. 1: now rewrite subst_ren_subst_up.
-    unshelve eapply treeElimRedEq; tea.
-    4-6: now escape.
-    + clear dependent t; clear dependent t'; intros Ξ wfΞ ρΞ ???.
-      rewrite 2subst_ren_wk, 2to_subst_sound, 2subst_comp_on, 2eq_upwk.
-      unshelve (eapply validTyExt; tea); tea.
-      unshelve eapply consWkSubst; tea.
-      eapply irrLR, Rt.
-    + now erewrite 2!subst_elimLeafHypTy'.
-    + now erewrite 2!subst_elimNodeHypTy'.
+    unshelve eapply treeElimRedEq.
+    + now eapply (Lambda.validPolyRed VT).
+    + now eapply irrLR.
     + eapply irrLREq; tea; now erewrite subst_elimLeafHypTy'.
     + eapply irrLREq; tea; now erewrite subst_elimNodeHypTy'.
   Qed.
@@ -222,41 +187,19 @@ Section TreeElimRedValid.
       tApp (tApp (tApp (tApp (tApp hn n) tl) tr) (tTreeElim P hl hn tl)) (tTreeElim P hl hn tr) :
        _ | VΓ | VPnode].
   Proof.
-    eapply redSubstValid; cycle 1.
-    * epose proof (VPn := substSΠ' (elimNodeHypTyValid VΓ VP) Vn).
-(*       unfold elimNodeHypTyCod in VPn. *)
-      rewrite 2 Extra.subst_prod in VPn.
-      epose proof (VPtl := substSΠ' VPn Vtl).
-      rewrite 1 Extra.subst_prod in VPtl.
-      epose proof (VPtr := substSΠ' VPtl Vtr).
-      eapply lrefl, simple_app'Valid.
-      2: now unshelve now eapply treeElimCongValid.
-      eapply simple_app'Valid.
-      2: now unshelve now eapply treeElimCongValid.
-      eapply appcongValid'; [|shelve..].
-      eapply appcongValid'; [|shelve..].
-      now eapply appcongValid'; [|shelve..].
-      Unshelve.
-      3-7,11-15,19: shelve.
-      + eapply simpleArr'Valid, VPnode; eapply substS; tea.
-      + eapply simpleArr'Valid, simpleArr'Valid, VPnode; eapply substS; tea.
-      + eapply VPtl.
-      + now eapply irrValidTmRfl, Vtr.
-      + now rewrite <- elimNodeHypTyCod_subst_terms,
-          elimNodeHypTyCod_subst_terms_aux.
-      + eapply VPn.
-      + now eapply irrValidTmRfl, Vtl.
-      + now rewrite Extra.subst_prod.
-      + now eapply irrValidTmRfl, Vn.
-      + now rewrite 2 Extra.subst_prod.
-    * constructor; intros; rewrite subst_ren_subst_up.
-      instValid Vσσ'; instValid (liftSubst' VT Vσσ'); escape.
-      rewrite <-! subst_app.
-      change (tTreeElim ?P ?hl ?hn ?t)[?σ] with (tTreeElim P[up_subst σ] hl[σ] hn[σ] t[σ]).
-      change (tNode ?n ?tl ?tr)[?σ] with (tNode n[σ] tl[σ] tr[σ]).
-      eapply redtm_treeElimNode; tea; refold.
-      + now erewrite subst_elimLeafHypTy'.
-      + now erewrite subst_elimNodeHypTy'.
+    constructor; intros.
+    rewrite <-! subst_app, <- ! subst_treeElim, <- subst_node.
+    eapply irrLREq. 1: now rewrite subst_ren_subst_up.
+    instValid Vσσ'.
+    unshelve eapply treeElimNodeRed; tea.
+    + now eapply (Lambda.validPolyRed VT).
+    + now eapply irrLR.
+    + now eapply irrLR.
+    + now eapply irrLR.
+    + eapply irrLREq; tea.
+      now erewrite subst_elimLeafHypTy'.
+    + eapply irrLREq; tea.
+      now erewrite subst_elimNodeHypTy'.
   Qed.
 
 
@@ -266,48 +209,40 @@ Section dEval'.
   Context {Γ Γ' d d' n n' l} (VΓ : [||-v Γ ≅ Γ'])
     (Vd : [Γ ||-v< l > d ≅ d' : _ | _ | treeValid VΓ])
     (VNtoB := simpleArr'Valid VΓ (natValid _) (boolValid _))
-    (Vn : [Γ ||-v< l > n ≅ n' : _ | _ | VNtoB])
-    (VΓN := validSnoc VΓ (natValid (l:=l) _))
-    (VΓNT := validSnoc VΓN (treeValid (l:=l) _))
-    (VΓNTT := validSnoc VΓNT (treeValid (l:=l) _))
-    (VΓNTTN := validSnoc VΓNTT (natValid (l:=l) _))
-    (VΓNTTNN := validSnoc VΓNTTN (natValid (l:=l) _)).
+    (Vn : [Γ ||-v< l > n ≅ n' : _ | _ | VNtoB]).
 
   Lemma dEvalNode'Valid : [Γ ||-v< l > dEvalNode' Γ n ≅ dEvalNode' Γ n' : elimNodeHypTy' Γ tNat | VΓ
     | elimNodeHypTyValid VΓ (natValid (validSnoc VΓ (treeValid VΓ)))].
   Proof.
-    unfold dEvalNode'.
-    unshelve (eapply irrValidTmRfl; [..| do 5 eapply Lambda.lamCongValid]).
-    6,7:shelve.
-    2,5,6,7: eapply natValid.
-    2,3: eapply treeValid.
-    - eapply VΓ.
-    - reflexivity.
-    - unshelve eapply irrValidTmRfl, boolElimCongValid; tea.
-      * eapply natValid.
-      * unshelve eapply (simple_app'Valid _ (VF:=natValid _)), varnValid.
-        + eapply simpleArr'Valid, boolValid.
-          eapply natValid.
-        + unshelve now eapply irrValidTmRfl, wkValidTm, wkValidTm, wkValidTm, wkValidTm, wkValidTm, Vn; tea.
-          1,3,5,7,9 : tea.
-        + do 4 eapply in_there' with (A:=tNat).
-          eapply in_here'.
-      * reflexivity.
-      * eapply varnValid.
-        eapply in_there' with (A:=tNat), in_here'.
-      * eapply varnValid.
-        eapply in_here'.
+    constructor; intros.
+    instValid Vσσ'.
+    erewrite <- ! subst_dEvalNode'.
+    unshelve (eapply irrLREq, dEvalNodeRed, irrLR; tea); tea.
+    now erewrite <- subst_elimNodeHypTy'.
   Qed.
 
   Lemma dEval'Valid : [Γ ||-v< l > dEval' Γ d n ≅ dEval' Γ d' n' : _ | _ | natValid VΓ].
   Proof.
-    unfold dEval'.
-    unshelve eapply irrValidTmRfl, treeElimCongValid; tea.
-    + eapply natValid.
-    + reflexivity.
-    + unshelve (now eapply irrValidTmRfl, Lambda.lamCongValid, var0Valid); tea.
-      eapply natValid.
-    + eapply dEvalNode'Valid.
+    constructor; intros.
+    instValid Vσσ'.
+    erewrite <- ! subst_dEval'.
+    eapply irrLR, dEvalRed, irrLR; tea.
   Qed.
+
 End dEval'.
+
+  Lemma dEval'NodeValid {Γ Γ' l n f dt df} (VΓ : [||-v Γ ≅ Γ']) :
+    [Γ ||-v< l > f :_ | VΓ | simpleArr'Valid VΓ (natValid _) (boolValid _)] ->
+    [Γ ||-v< l > n :_ | VΓ | natValid _] ->
+    [Γ ||-v< l > dt :_ | VΓ | treeValid _] ->
+    [Γ ||-v< l > df :_ | VΓ | treeValid _] ->
+    [Γ ||-v< l > dEval' Γ (tNode n dt df) f ≅ tBoolElim tNat (dEval' Γ dt f) (dEval' Γ df f) (tApp f n) : _ | VΓ | natValid _].
+  Proof.
+    intros Vf Vn Vdt Vdf; constructor; intros.
+    instValid Vσσ'.
+    erewrite <- subst_boolElim, <- ! subst_dEval', <- subst_app, <- subst_node.
+    unshelve eapply irrLR, Ell.dEvalNodeRed; tea.
+    now eapply irrLR.
+  Qed.
+
 End Tree.

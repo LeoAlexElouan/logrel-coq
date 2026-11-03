@@ -1,6 +1,6 @@
 From LogRel Require Import Utils Syntax.All GenericTyping LogicalRelation Monad.
 From LogRel.LogicalRelation Require Import Properties.
-From LogRel.LogicalRelation.Introductions Require Import Poly Pi (* Application *) Nat Bool Tree (* Id *) SimpleArr.
+From LogRel.LogicalRelation.Introductions Require Import Poly Pi (* Application *) Nat Bool Tree (* Id *) SimpleArr Lambda.
 
 Section Ell.
   Context `{GenericTypingProperties}.
@@ -136,7 +136,7 @@ Section Ell.
     - cbn[PiRedTmEq.nf].
       intros *.
       unshelve eapply Wpack_return'.
-      1: unshelve eapply SboolRed; tea.
+      2: unshelve eapply SboolRed; tea.
       eapply (SevalRelRedEq (k:=0)), SirrLR, hab.
       eapply in_ctx_wk with (d:=ℓ); tea.
   Qed.
@@ -457,44 +457,6 @@ Section Ell.
     now unshelve eapply SirrLR, Sevalnat_to_termRed, SirrEll, Rnn'.
   Qed.
 
-(*   Lemma evalnat_to_term {ℓ : ell} {Γ l t n b} (RNtoB : [Γ ||-S< l > arr' Γ tNat tBool]) : in_ell ℓ n b ->
-    [Γ ||-EllS t : ℓ |RNtoB] -> [Γ ||-Bool tApp (tEval ℓ t) (nat_to_term n) ≅ bool_to_term b :Bool].
-  Proof.
-    intros inℓ Rt.
-    assert (wfΓ : [|-Γ]) by (escape; gtyping).
-    eapply evalnat_to_termRed with (wfΓ:=wfΓ); tea.
-    now eapply SirrEll.
-  Qed.
- *)
-(*   Lemma SevalBoxRed {Γ l t} (wfΓ : [|-Γ]) {ℓ : ell} :
-    (forall n b, in_ell ℓ n b -> [Γ ||-S< l > tApp t (nat_to_term n) ≅ bool_to_term b : _ | SboolRed (l:=l) wfΓ]) ->
-    [Γ ||-S< l > t :_ | SNtoBRed (l:=l) wfΓ] -> [Γ ||-S< l > tEval ℓ (tBox ℓ t) ≅ t : _ | SNtoBRed (l:=l) wfΓ].
-  Proof.
-    intros Rtnb Rt.
-    eapply canonPi_inv.
-    unshelve econstructor.
-    eapply SredSubstLeftTmEq, redtm_evalBox; tea.
-    2: intros n b inℓ; specialize (Rtnb _ _ inℓ).
-    all: escape; tea.
-  Qed.
-  Lemma evalBoxRed {Γ l t} (wfΓ : [|-Γ]) {ℓ : ell} :
-    (forall n b, in_ell ℓ n b ->
-      [Γ ||-< l > tApp t (nat_to_term n) ≅ bool_to_term b : _ | boolRed wfΓ (l:=l)]) ->
-    [Γ ||-< l > t :_ | NtoBRed wfΓ (l:=l) ] -> [Γ ||-< l > tEval ℓ (tBox ℓ t) ≅ t : _ | NtoBRed wfΓ (l:=l)].
-  Proof.
-    intros Rtnb Rtt'.
-    eapply dSplit_bind_ell in Rtnb; tea.
-    eapply (dSplit_bind Rtnb).
-    intros ??? oB oRtnb.
-    unshelve eapply (dSplit_wk_bind_return Rtt'); tea.
-    intros * _ oRtt' oNtoB.
-    rewrite <- wk_eval, <- wk_box.
-    unshelve eapply SirrLR, SevalBoxRed, SirrLR, Rtt'; tea.
-    intros n b inℓ.
-    rewrite <- (wk_nat_to_term (ρΞ ∘w ρ)), <- (wk_bool_to_term (ρΞ ∘w ρ)).
-    unshelve eapply SirrLR, Rtnb; tea.
-    all: now eapply overtree_PSh.
-  Qed. *)
 
   Lemma SboxEvalRedEq {Γ l} {ℓ : ell} {t t'} (wfΓ : [|-Γ]) :
     [Γ ||-S< l > t ≅ t' : ℓ | SEllRed (l:=l) wfΓ] ->
@@ -506,6 +468,18 @@ Section Ell.
     1,2: intros; eapply Sevalnat_to_termRed; tea.
     + eapply lrefl; tea.
     + eapply urefl; tea.
+  Qed.
+
+  Lemma boxEvalRedEq {Γ l} {ℓ ℓ': ell} {t t'} (wfΓ : [|-Γ]) :
+    ℓ' ≤ε ℓ ->
+    [Γ ||-< l > t ≅ t' : ℓ' | EllRed (l:=l) wfΓ] ->
+    [Γ ||-< l > tBox ℓ (tEval ℓ' t) ≅ tBox ℓ (tEval ℓ' t') : ℓ | EllRed wfΓ (l:=l)].
+  Proof.
+    intros ρε Rt.
+    unshelve eapply boxRed; tea.
+    { eapply evalRedEq, Rt. }
+    intros; eapply evalnat_to_termRed, lrefl; tea.
+    now eapply ρε.
   Qed.
 
   Lemma SetaEllRedEqAux {Γ l} {ℓ : ell} {t} (wfΓ : [|-Γ]) :
@@ -727,145 +701,266 @@ Section Ell.
     + eapply etaEllRed; tea.
   Qed.
 
+Lemma Fwk_F1 ℓ k b : cons_ell ℓ k b ≤ε ℓ.
+Proof. eapply Fwk_Fstep, Fwk_id. Qed.
+
+Generalizable All Variables.
+  Section Ext.
+  Context (Γ : context) (l : TypeLevel) (ℓ : ell).
+(*   Context `(Rℓ : [Γ ||-Ell< l > ℓ ≅ ℓ']). *)
+
+  Definition LREllExt G G' :=
+    forall Δ `(wfΔ : [|-Δ]) (ρ : Δ ≤ Γ)
+      `(Rab : [Δ ||-< l > a ≅ b : ℓ | EllRed (l:=l) wfΔ]),
+      [Δ ||-< l > G⟨wk_up ℓ ρ⟩[a..] ≅ G'⟨wk_up ℓ ρ⟩[b..]].
+
+  #[global]Instance perExt : PER LREllExt.
+  Proof.
+    constructor.
+    + intros G G' eGG' ??????.
+      symmetry; unshelve eapply eGG'; tea.
+      symmetry; eapply Rab.
+    + intros G G' G'' eGG' eG'G'' ??????.
+      etransitivity; [unshelve eapply eGG' | unshelve eapply eG'G'']; tea.
+      eapply urefl, Rab.
+  Qed.
+
+  Context (wfΓ : [|-Γ]).
+
+  Let wfΓF : [|- Γ,, ℓ ].
+  Proof. now eapply wfc_consell; escape. Qed.
+
+  Lemma LREllExtRed `(eGG' : LREllExt G G') :
+    [Γ,, ℓ ||-< l > G ≅ G'].
+  Proof.
+    rewrite <- (@wk1_eta Γ ℓ G), <- (@wk1_eta Γ ℓ G').
+    unshelve eapply eGG'; tea.
+    now eapply var0Ell.
+  Qed.
+
+  Lemma LREllExtnow `(eGG' : LREllExt G G') `(Rab : [Γ ||-< l > a ≅ b : ℓ | EllRed (l:=l) wfΓ]) :
+    [Γ ||-< l > G[a..] ≅ G'[b..]].
+  Proof.
+    replace G with G⟨wk_up ℓ (@wk_id Γ)⟩.
+    replace G' with G'⟨wk_up ℓ (@wk_id Γ)⟩.
+    2,3 : now rewrite wk_up_wk_id, wk_id_ren_on.
+    unshelve eapply eGG'; tea.
+  Qed.
+
+
+
+  Definition LREllExtTm `(eGG' : LREllExt G G') t t' := forall Δ `(wfΔ : [|-Δ]) (ρ : Δ ≤ Γ)
+      `(Rab : [Δ ||-< l > a ≅ b : ℓ | EllRed (l:=l) wfΔ]),
+      [Δ ||-< l > t⟨wk_up ℓ ρ⟩[a..] ≅ t'⟨wk_up ℓ ρ⟩[b..] : _ | eGG' _ _ ρ _ _ Rab].
+
+  #[global]Instance perEllExtTm `(eGG' : LREllExt G G') : PER (LREllExtTm eGG').
+  Proof.
+    constructor.
+    + intros t t' ett' ??????.
+      symmetry.
+      unshelve eapply irrLRConv, ett'; tea.
+      { now symmetry. }
+      set (eG := lrefl eGG').
+      eapply eG, PER_Symmetric, Rab.
+    + intros t t' t'' ett' et't'' ??????.
+      etransitivity.
+      - eapply ett'.
+      - unshelve eapply irrLRConv, et't''; tea.
+        { now eapply urefl. }
+        set (eG := lrefl eGG').
+        eapply eG, PER_Symmetric, Rab.
+  Qed.
+
+  Lemma LREllExtTmRed `(eGG' : LREllExt G G') `(ett' : LREllExtTm eGG' t t') :
+    [Γ,, ℓ ||-< l > t ≅ t' : G | LREllExtRed eGG' ].
+  Proof.
+    rewrite <- (@wk1_eta Γ ℓ t), <- (@wk1_eta Γ ℓ t').
+    unshelve eapply irrLREq, ett'; tea.
+    + now eapply var0Ell.
+    + now rewrite wk1_eta.
+  Qed.
+
+  Lemma LREllExtTmnow `(eGG' : LREllExt G G') `(ett' : LREllExtTm eGG' t t')
+      `(Rab : [Γ ||-< l > a ≅ b : ℓ | EllRed (l:=l) wfΓ]) :
+    [Γ ||-< l > t[a..] ≅ t'[b..] : term_decl G[a..] | LREllExtnow eGG' Rab].
+  Proof.
+    replace t with t⟨wk_up ℓ (@wk_id Γ)⟩.
+    replace t' with t'⟨wk_up ℓ (@wk_id Γ)⟩.
+    2,3 : now rewrite wk_up_wk_id, wk_id_ren_on.
+    unshelve eapply irrLREq, ett'; tea.
+    now rewrite wk_up_wk_id, wk_id_ren_on.
+  Qed.
+
+
+  End Ext.
+
+Arguments LREllExtTm {_ _ _ _ _}.
+
+  Lemma wkLREllExt {l} `(ρ : Δ ≤ Γ) (wfΔ : [|-Δ]) `(eGG' : LREllExt Γ l ℓ G G') :
+    LREllExt Δ l ℓ G⟨wk_up ℓ ρ⟩ G'⟨wk_up ℓ ρ⟩.
+  Proof.
+    intros Ξ wfΞ ρΞ ???.
+    rewrite ! wk_comp_ren_on, (wk_up_wk_comp (A:=ℓ) ρ),
+      (wk_up_wk_comp (A:=ℓ) ρ).
+    eapply eGG', Rab.
+  Qed.
+
+  Lemma irrLREllExtTm {Γ l ℓ} `(eGG' : LREllExt Γ l ℓ G G')
+    (eGG'' : LREllExt Γ l ℓ  G G') `(ett' : LREllExtTm eGG' t t'):
+      LREllExtTm eGG'' t t'.
+  Proof.
+    intros ??????.
+    unshelve eapply irrLR, ett'; tea.
+  Qed.
+
+  Lemma irrLREllExtEqTm {Γ l ℓ} `(eGG' : LREllExt Γ l ℓ G G')
+    `(eFF' : LREllExt Γ l ℓ F F') (e : F = G) `(ett' : LREllExtTm eGG' t t') :
+      LREllExtTm eFF' t t'.
+  Proof.
+    destruct e.
+    intros ??????.
+    now unshelve eapply irrLREq, ett'.
+  Qed.
+
+  Lemma wkLREllExtTm {l} `(ρ : Δ ≤ Γ) (wfΔ : [|-Δ]) `(eGG' : LREllExt Γ l ℓ G G')
+    `(ett' : LREllExtTm eGG' t t') :
+    LREllExtTm (wkLREllExt ρ wfΔ eGG') t⟨wk_up ℓ ρ⟩ t'⟨wk_up ℓ ρ⟩.
+  Proof.
+    intros Ξ wfΞ ρΞ ???.
+    eapply irrLREq.
+    shelve.
+    rewrite ! wk_comp_ren_on, (wk_up_wk_comp (A:=ℓ) ρ),
+      (wk_up_wk_comp (A:=ℓ) ρ).
+    unshelve eapply ett'; tea.
+    Unshelve.
+    now rewrite wk_comp_ren_on, <- wk_up_wk_comp.
+  Qed.
+
+
+  Definition cowk Γ (ℓ ℓ' : ell) P :=
+    P⟨wk_up ℓ (@wk1 Γ ℓ')⟩[(tBox ℓ (tEval ℓ' (tRel 0)))..].
+
+  Lemma cowk_up `(ρ : Δ ≤ Γ) {ℓ ℓ' : ell} {P} : (cowk Γ ℓ ℓ' P)⟨wk_up ℓ' ρ⟩ = cowk Δ ℓ ℓ' P⟨wk_up ℓ ρ⟩.
+  Proof.
+    unfold cowk.
+    now erewrite subst_ren_wk_up, <-! up_wk_up_wk1.
+  Qed.
+
+  Lemma cowk_spec {Γ} {ℓ ℓ' : ell} {P a} : (cowk Γ ℓ ℓ' P)[a..] =
+      P[(tBox ℓ (tEval ℓ' a))..].
+  Proof.
+    unfold cowk.
+    now rewrite to_subst_sound,
+      ! subst_ren_subst_up, ! wk_subst_comp_on with (ρ:= wk_up _ (wk1 _)),
+      ! wk_up_subst, wk1_tail, tail_scons, up_subst_id, <- subst_id_on.
+  Qed.
+
+  Lemma cowk_ext `{ρ : Δ ≤ Γ} {ℓ ℓ' : ell} {P a} : (cowk Γ ℓ ℓ' P)⟨wk_up ℓ' ρ⟩[a..] =
+      P⟨wk_up ℓ ρ⟩[(tBox ℓ (tEval ℓ' a))..].
+  Proof.
+    now rewrite cowk_up, cowk_spec.
+  Qed.
+
+  Lemma LREllExtcowk {Γ l} {ℓ ℓ' : ell} (ρε : ℓ' ≤ε ℓ) {P P'} :
+    LREllExt Γ l ℓ P P' -> LREllExt Γ l ℓ' (cowk Γ ℓ ℓ' P) (cowk Γ ℓ ℓ' P').
+  Proof.
+    intros ePP' ??????.
+    rewrite ! cowk_ext.
+    eapply ePP', boxEvalRedEq; tea.
+  Qed.
+
+  Lemma appEvalcons_ell `(wfΓ : [|-Γ]) l a a' (ℓ : ell) k b (ℓb := cons_ell ℓ k b) :
+      [Γ ||-< l > a ≅ a' : ℓ | EllRed (l:=l) wfΓ] ->
+      [ _ ||-< l > tApp (tEval ℓ a) (nat_to_term k) ≅
+        bool_to_term b : _ | boolRed (l:=l) wfΓ] ->
+      forall k' b', in_ell ℓb k' b' ->
+          [_ ||-< l > tApp (tEval ℓ a) (nat_to_term k') ≅ bool_to_term b' : _ | boolRed (l:=l) wfΓ].
+  Proof.
+    intros Ra Rakb k' b' [[-> ->]| [inℓ]]%in_cons_ell_relevant; tea.
+    eapply evalnat_to_termRed, lrefl; tea.
+  Qed.
 
 
   Section SEllElimRedEq.
-  Context {Γ l ℓ k P P' t t' (* b *) (* b' *)} (wfΓ : [|-Γ]) (ℓt := cons_ell ℓ k true) (ℓf := cons_ell ℓ k false)
+  Context {Γ l ℓ k P P' a a' (* b *) (* b' *)} (wfΓ : [|-Γ])
+    (ℓt := cons_ell ℓ k true) (ℓf := cons_ell ℓ k false)
     (SRB := SboolRed (l:=l) wfΓ) (RB := boolRed (l:=l) wfΓ) (* (RN := SnatRed (l:=l) wfΓ) *)
     (RNtoB := NtoBRed (l:=l) wfΓ) (Rℓ := EllRed (l:=l) wfΓ)
-    (gP : [Γ,,ℓ |- P]) (gP' : [Γ,,ℓ |- P']) (gPP' : [Γ,,ℓ |- P ≅ P'])
-    (RPP'ext : forall Δ (ρ : Δ ≤ Γ) (wfΔ : [|-Δ]), forall t t', [Δ ||-< l > t ≅ t' : ℓ | EllRed (l:=l) wfΔ] ->
-      [Δ ||-< l > P⟨wk_up ℓ ρ⟩[t..] ≅ P'⟨wk_up ℓ ρ⟩[t'..]])
-    (Rt  : [Γ ||-< l > t ≅ t' : ℓ | Rℓ]) (* (Rb : [Γ ||-S< l > b ≅ b' : tBool | SRB]) *)
-(*     (Rtkb : [Γ ||-< l > tApp (tEval ℓ t) (nat_to_term k) ≅ b : tBool | RB])
-    (Rt'kb : [Γ ||-< l > tApp (tEval ℓ t') (nat_to_term k) ≅ b : tBool | RB]) *)
-    (Pt := P⟨wk_up ℓ (@wk1 Γ ℓt)⟩[(tBox ℓ (tEval ℓt (tRel 0)))..])
-    (Pf := P⟨wk_up ℓ (@wk1 Γ ℓf)⟩[(tBox ℓ (tEval ℓf (tRel 0)))..])
-    (P't := P'⟨wk_up ℓ (@wk1 Γ ℓt)⟩[(tBox ℓ (tEval ℓt (tRel 0)))..])
-    (P'f := P'⟨wk_up ℓ (@wk1 Γ ℓf)⟩[(tBox ℓ (tEval ℓf (tRel 0)))..])
+(*     (gP : [Γ,,ℓ |- P]) (gP' : [Γ,,ℓ |- P']) (gPP' : [Γ,,ℓ |- P ≅ P']) *)
+    (ePP' : LREllExt Γ l ℓ P P')
+    (Ra  : [Γ ||-< l > a ≅ a' : ℓ | Rℓ])
     (wfΓℓ := wfc_consell (ℓ:=ℓ) wfΓ)
     (wfΓℓt := wfc_consell (ℓ:=ℓt) wfΓ)
     (wfΓℓf := wfc_consell (ℓ:=ℓf) wfΓ).
   Let RPP' : [Γ,,ℓ ||-< l > P ≅ P'].
   Proof.
-    rewrite <- (wk1_eta (Γ:=Γ) (A:=ℓ) (t:=P)), <- (wk1_eta (Γ:=Γ) (A:=ℓ) (t:=P')).
-    unshelve eapply RPP'ext; tea.
-    eapply var0Ell.
-  Qed.
-  Let RPP'extt : forall Δ (ρ : Δ ≤ Γ) (wfΔ : [|-Δ]), forall n n', [Δ ||-< l > n ≅ n' : ℓt | EllRed (l:=l) wfΔ] ->
-      [Δ ||-< l > P⟨wk_up ℓ ρ⟩[(tBox ℓ (tEval ℓt n))..] ≅ P'⟨wk_up ℓ ρ⟩[(tBox ℓ (tEval ℓt n'))..]].
-  Proof.
-    intros * Rn0.
-    unshelve eapply RPP'ext; tea.
-    eapply boxRed.
-    + eapply evalRedEq; tea.
-    + intros ?? inℓ.
-      eapply evalnat_to_termRed, lrefl; tea.
-      eapply in_cons_ell; right; tea.
-  Qed.
-  Let RPP'extf : forall Δ (ρ : Δ ≤ Γ) (wfΔ : [|-Δ]), forall n n', [Δ ||-< l > n ≅ n' : ℓf | EllRed (l:=l) wfΔ] ->
-      [Δ ||-< l > P⟨wk_up ℓ ρ⟩[(tBox ℓ (tEval ℓf n))..] ≅ P'⟨wk_up ℓ ρ⟩[(tBox ℓ (tEval ℓf n'))..]].
-  Proof.
-    intros * Rn0.
-    unshelve eapply RPP'ext; tea.
-    eapply boxRed.
-    + eapply evalRedEq; tea.
-    + intros ?? inℓ.
-      eapply evalnat_to_termRed, lrefl; tea.
-      eapply in_cons_ell; right; tea.
+    now eapply LREllExtRed.
   Qed.
 
-  Let RPP't : [Γ ||-< l > P[t..] ≅ P'[t'..]].
+  Let ePP'b b (ℓb := cons_ell ℓ k b):
+      LREllExt Γ l ℓb (cowk Γ ℓ ℓb P) (cowk Γ ℓ ℓb P').
   Proof.
-    rewrite <- (wk_id_ren_on (Γ,,ℓ) P), <- (wk_id_ren_on (Γ,,ℓ) P'),
-      <- 2 wk_up_wk_id.
-    unshelve eapply RPP'ext; tea.
-  Qed.
-  Context {ht ht' hf hf'}
-    (Rhtext : forall Δ (ρ : Δ ≤ Γ) (wfΔ : [|-Δ]), forall n n' (Rn : [Δ ||-< l > n ≅ n' : ℓt | EllRed (l:=l) wfΔ]),
-      [Δ ||-< l > ht⟨wk_up ℓt ρ⟩[n..] ≅ ht'⟨wk_up ℓt ρ⟩[n'..] :
-        term_decl P⟨wk_up ℓ ρ⟩[(tBox ℓ (tEval ℓt n))..] | RPP'extt Δ ρ wfΔ _ _ Rn])
-    (Rhfext : forall Δ (ρ : Δ ≤ Γ) (wfΔ : [|-Δ]), forall n n' (Rn : [Δ ||-< l > n ≅ n' : ℓf | EllRed (l:=l) wfΔ]),
-      [Δ ||-< l > hf⟨wk_up ℓf ρ⟩[n..] ≅ hf'⟨wk_up ℓf ρ⟩[n'..] :
-        term_decl P⟨wk_up ℓ ρ⟩[(tBox ℓ (tEval ℓf n))..] | RPP'extf Δ ρ wfΔ _ _ Rn]).
-
-  Let RPext : forall Δ (ρ : Δ ≤ Γ) (wfΔ : [|-Δ]), forall n n', [Δ ||-< l > n ≅ n' : ℓ | EllRed (l:=l) wfΔ] ->
-      [Δ ||-< l > P⟨wk_up ℓ ρ⟩[n..] ≅ P⟨wk_up ℓ ρ⟩[n'..]].
-  Proof.
-    intros * Rn0.
-    etransitivity; [|symmetry]; eapply RPP'ext.
-    1: eapply Rn0.
-    eapply urefl; tea.
+    eapply LREllExtcowk, ePP'.
+    eapply Fwk_F1.
   Qed.
 
-  Let RPP'tt := RPP'extt _ (wk1 ℓt) wfΓℓt _ _ (var0Ell _).
-  Let Rht : [Γ,,ℓt ||-< l > ht ≅ ht' : _|RPP'tt].
+  Let ePP't := ePP'b true.
+  Let ePP'f := ePP'b false.
+
+
+  Let RPP'a : [Γ ||-< l > P[a..] ≅ P'[a'..]].
   Proof.
-    specialize (Rhtext _ (wk1 ℓt) wfΓℓt _ _ (var0Ell _)) as Rht.
-    now rewrite ! wk1_eta in Rht.
+    now eapply LREllExtnow, Ra.
   Qed.
-  Let RPP'ff := RPP'extf _ (wk1 ℓf) wfΓℓf _ _ (var0Ell _).
-  Let Rhf : [Γ,,ℓf ||-< l > hf ≅ hf' : _|RPP'ff].
+  Context 
+    `(ehtht' : LREllExtTm ePP't ht ht')
+    `(ehfhf' : LREllExtTm ePP'f hf hf').
+
+  Let eP : LREllExt Γ l ℓ P P.
   Proof.
-    specialize (Rhfext _ (wk1 ℓf) wfΓℓf _ _ (var0Ell _)) as Rhf.
-    now rewrite ! wk1_eta in Rhf.
+    now eapply lrefl.
   Qed.
+
+(*   Let RPP'tt := RPP'extt _ (wk1 ℓt) wfΓℓt _ _ (var0Ell _). *)
+  Let Rht := LREllExtTmRed _ _ _ wfΓ _ ehtht' : [Γ,,ℓt ||-< l > ht ≅ ht' : _|_].
+(*   Let RPP'ff := RPP'extf _ (wk1 ℓf) wfΓℓf _ _ (var0Ell _). *)
+  Let Rhf := LREllExtTmRed _ _ _ wfΓ _ ehfhf' : [Γ,,ℓf ||-< l > hf ≅ hf' : _|_].
 
   Lemma SEllElimRedEqAux : forall b b' (Rbb' : BoolPropEq Γ b b')
-    (Rnb : [Γ ||-< l > tApp (tEval ℓ t) (nat_to_term k) ≅ b : tBool | RB])
-    (Rn'b : [Γ ||-< l > tApp (tEval ℓ t') (nat_to_term k) ≅ b : tBool | RB]),
-    [Γ ||-< l > tEllElim k ℓ P ht hf t b ≅ tEllElim k ℓ P' ht' hf' t' b' : term_decl P[t..] | RPP't].
+    (Rnb : [Γ ||-< l > tApp (tEval ℓ a) (nat_to_term k) ≅ b : tBool | RB])
+    (Rn'b : [Γ ||-< l > tApp (tEval ℓ a') (nat_to_term k) ≅ b : tBool | RB]),
+    [Γ ||-< l > tEllElim k ℓ P ht hf a b ≅ tEllElim k ℓ P' ht' hf' a' b' : term_decl P[a..] | RPP'a].
   Proof.
 (*     clear dependent b. clear b'. *)
     intros ?? propbb' Rnb Rn'b.
     destruct propbb'.
-    - escape.
-      eapply redSubstTmEq.
-      2: eapply redtm_ellElimTrue; tea.
-      2:{ eapply redtm_ellElimTrue; tea.
-        1,2 : eapply ty_conv; tea. }
-      rewrite <- (wk_id_ren_on (Γ,,ℓt) ht), <- (wk_id_ren_on (Γ,,ℓt) ht'),
-        <-2 wk_up_wk_id.
-      assert (Rtnbt : forall n b, in_ell ℓt n b ->
-        [Γ ||-< l > tApp (tEval ℓ t) (nat_to_term n) ≅ bool_to_term b : _ | boolRed wfΓ (l:=l)]).
-      { intros n b [[-> ->]| [inℓ]]%in_cons_ell_relevant; tea.
-        eapply evalnat_to_termRed, lrefl; tea. }
-      assert (Rt'nbt : forall n b, in_ell ℓt n b ->
-        [Γ ||-< l > tApp (tEval ℓ t') (nat_to_term n) ≅ bool_to_term b : _ | boolRed wfΓ (l:=l)]).
-      { intros n b [[-> ->]| [inℓ]]%in_cons_ell_relevant; tea.
-        eapply evalnat_to_termRed, urefl; tea. }
-      assert (Rboxeval : [Γ ||-< l > tBox ℓt (tEval ℓ t) ≅ tBox ℓt (tEval ℓ t'): ℓt | EllRed (l:=l) wfΓ]).
-      { eapply boxRed; tea.
-        eapply evalRedEq, Rt. }
-      unshelve eapply irrLRConv, Rhtext; tea.
-      replace P[t..] with P⟨wk_up ℓ (@wk_id Γ)⟩[t..] by
-        now rewrite wk_up_wk_id, wk_id_ren_on.
-      unshelve eapply RPext, castEtaEllRed; tea.
+    - eapply redSubstTmEq.
+      2: eapply redtm_ellElimTrue; escape; tea.
+      2:{ eapply redtm_ellElimTrue; escape; tea.
+        1,2 : eapply ty_conv; tea;
+          eapply escapeSplitTy, LREllExtRed, ePP'b; tea. }
+      assert (Rboxeval : [Γ ||-< l > tBox ℓt (tEval ℓ a) ≅ tBox ℓt (tEval ℓ a'): ℓt | EllRed (l:=l) wfΓ]).
+      { eapply boxRed, appEvalcons_ell; tea.
+        eapply evalRedEq, Ra. }
+      unshelve eapply irrLRConv, LREllExtTmnow, ehtht'; tea.
+      rewrite cowk_spec.
+      unshelve (eapply LREllExtnow, castEtaEllRed; tea); tea.
       + now eapply lrefl.
+      + now eapply appEvalcons_ell.
       + eapply Fwk_Fstep, Fwk_id.
-    - escape.
-      eapply redSubstTmEq.
-      2: eapply redtm_ellElimFalse; tea.
-      2:{ eapply redtm_ellElimFalse; tea.
-        1,2 : eapply ty_conv; tea. }
-      rewrite <- (wk_id_ren_on (Γ,,ℓf) hf), <- (wk_id_ren_on (Γ,,ℓf) hf'),
-        <-2 wk_up_wk_id.
-      assert (Rtnbf : forall n b, in_ell ℓf n b ->
-        [Γ ||-< l > tApp (tEval ℓ t) (nat_to_term n) ≅ bool_to_term b : _ | boolRed wfΓ (l:=l)]).
-      { intros n b [[-> ->]| [inℓ]]%in_cons_ell_relevant; tea.
-        eapply evalnat_to_termRed, lrefl; tea. }
-      assert (Rt'nbf : forall n b, in_ell ℓf n b ->
-        [Γ ||-< l > tApp (tEval ℓ t') (nat_to_term n) ≅ bool_to_term b : _ | boolRed wfΓ (l:=l)]).
-      { intros n b [[-> ->]| [inℓ]]%in_cons_ell_relevant; tea.
-        eapply evalnat_to_termRed, urefl; tea. }
-      assert (Rboxeval : [Γ ||-< l > tBox ℓf (tEval ℓ t) ≅ tBox ℓf (tEval ℓ t'): ℓf | EllRed (l:=l) wfΓ]).
-      { eapply boxRed; tea.
-        eapply evalRedEq, Rt. }
-      unshelve eapply irrLRConv, Rhfext; tea.
-      replace P[t..] with P⟨wk_up ℓ (@wk_id Γ)⟩[t..] by
-        now rewrite wk_up_wk_id, wk_id_ren_on.
-      unshelve eapply RPext, castEtaEllRed; tea.
+    - eapply redSubstTmEq.
+      2: eapply redtm_ellElimFalse; escape; tea.
+      2:{ eapply redtm_ellElimFalse; escape; tea.
+        1,2 : eapply ty_conv; tea;
+          eapply escapeSplitTy, LREllExtRed, ePP'b; tea. }
+      assert (Rboxeval : [Γ ||-< l > tBox ℓf (tEval ℓ a) ≅ tBox ℓf (tEval ℓ a'): ℓf | EllRed (l:=l) wfΓ]).
+      { eapply boxRed, appEvalcons_ell; tea.
+        eapply evalRedEq, Ra. }
+      unshelve eapply irrLRConv, LREllExtTmnow, ehfhf'; tea.
+      rewrite cowk_spec.
+      unshelve (eapply LREllExtnow, castEtaEllRed; tea); tea.
       + now eapply lrefl.
+      + now eapply appEvalcons_ell.
       + eapply Fwk_Fstep, Fwk_id.
   - epose proof (SneNfTermEq SRB r).
     escape.
@@ -876,20 +971,22 @@ Section Ell.
     + eapply ty_conv.
       { eapply ty_ellElim; tea.
         - eapply ty_conv; tea.
+          now eapply escapeSplitTy, LREllExtRed.
         - eapply ty_conv; tea.
+          now eapply escapeSplitTy, LREllExtRed.
         - etransitivity; tea. }
       now symmetry.
     + destruct r; eapply convneu_ellElim; tea.
   Qed.
 
   Lemma SEllElimRedEq {b b'} : [Γ ||-S< l > b ≅ b' : tBool | SRB] ->
-    [Γ ||-< l > tApp (tEval ℓ t) (nat_to_term k) ≅ b : tBool | RB] ->
-    [Γ ||-< l > tEllElim k ℓ P ht hf t b ≅ tEllElim k ℓ P' ht' hf' t' b' : term_decl P[t..] | RPP't].
+    [Γ ||-< l > tApp (tEval ℓ a) (nat_to_term k) ≅ b : tBool | RB] ->
+    [Γ ||-< l > tEllElim k ℓ P ht hf a b ≅ tEllElim k ℓ P' ht' hf' a' b' : term_decl P[a..] | RPP'a].
   Proof.
     intros SRb Rtkb.
     assert (Rb: [Γ ||-< l > b ≅ b' : _ | RB])
       by now eapply Wpack_return'.
-    assert ([Γ ||-< l > tApp (tEval ℓ t') (nat_to_term k) ≅ b' : tBool | RB]).
+    assert ([Γ ||-< l > tApp (tEval ℓ a') (nat_to_term k) ≅ b' : tBool | RB]).
     { etransitivity; tea;
         etransitivity; tea.
       symmetry; unshelve eapply simple_appcongTerm, nat_to_termReq; tea.
@@ -904,94 +1001,48 @@ Section Ell.
     2: symmetry; etransitivity; [| eapply Rb]; symmetry.
     1,2: eapply (Wpack_return' (RAB :=SRB)), SredSubstLeftTmEq; tea; eapply lrefl; tea;
       eexists nfL nfR; tea; eapply redtmwf_refl; tea.
+    1,2: eapply escapeSplitTy, LREllExtRed; tea.
   Qed.
 
 End SEllElimRedEq.
 
-  Section EllElimRedEq.
-  Context {Γ l ℓ k P P' t t'} (wfΓ : [|-Γ]) (ℓt := cons_ell ℓ k true) (ℓf := cons_ell ℓ k false)
+Section EllElimRedEq.
+  Context {Γ l ℓ k P P' a a'} (wfΓ : [|-Γ]) (ℓt := cons_ell ℓ k true) (ℓf := cons_ell ℓ k false)
     (SRB := SboolRed (l:=l) wfΓ) (RB := boolRed (l:=l) wfΓ)
     (RNtoB := NtoBRed (l:=l) wfΓ) (Rℓ := EllRed (l:=l) wfΓ)
-    (gP : [Γ,,ℓ |- P]) (gP' : [Γ,,ℓ |- P']) (gPP' : [Γ,,ℓ |- P ≅ P'])
-    (RPP'ext : forall Δ (ρ : Δ ≤ Γ) (wfΔ : [|-Δ]), forall t t', [Δ ||-< l > t ≅ t' : ℓ | EllRed (l:=l) wfΔ] ->
-      [Δ ||-< l > P⟨wk_up ℓ ρ⟩[t..] ≅ P'⟨wk_up ℓ ρ⟩[t'..]])
-    (Rt  : [Γ ||-< l > t ≅ t' : ℓ | Rℓ])
-    (Pt := P⟨wk_up ℓ (@wk1 Γ ℓt)⟩[(tBox ℓ (tEval ℓt (tRel 0)))..])
-    (Pf := P⟨wk_up ℓ (@wk1 Γ ℓf)⟩[(tBox ℓ (tEval ℓf (tRel 0)))..])
-    (P't := P'⟨wk_up ℓ (@wk1 Γ ℓt)⟩[(tBox ℓ (tEval ℓt (tRel 0)))..])
-    (P'f := P'⟨wk_up ℓ (@wk1 Γ ℓf)⟩[(tBox ℓ (tEval ℓf (tRel 0)))..])
+    (ePP' : LREllExt Γ l ℓ P P')
+    (Ra  : [Γ ||-< l > a ≅ a' : ℓ | Rℓ])
     (wfΓℓ := wfc_consell (ℓ:=ℓ) wfΓ)
     (wfΓℓt := wfc_consell (ℓ:=ℓt) wfΓ)
     (wfΓℓf := wfc_consell (ℓ:=ℓf) wfΓ).
   Let RPP' : [Γ,,ℓ ||-< l > P ≅ P'].
-  Proof.
-    rewrite <- (wk1_eta (Γ:=Γ) (A:=ℓ) (t:=P)), <- (wk1_eta (Γ:=Γ) (A:=ℓ) (t:=P')).
-    unshelve eapply RPP'ext; tea.
-    eapply var0Ell.
-  Qed.
-  Let RPP'extt : forall Δ (ρ : Δ ≤ Γ) (wfΔ : [|-Δ]), forall n n', [Δ ||-< l > n ≅ n' : ℓt | EllRed (l:=l) wfΔ] ->
-      [Δ ||-< l > P⟨wk_up ℓ ρ⟩[(tBox ℓ (tEval ℓt n))..] ≅ P'⟨wk_up ℓ ρ⟩[(tBox ℓ (tEval ℓt n'))..]].
-  Proof.
-    intros * Rn0.
-    unshelve eapply RPP'ext; tea.
-    eapply boxRed.
-    + eapply evalRedEq; tea.
-    + intros ?? inℓ.
-      eapply evalnat_to_termRed, lrefl; tea.
-      eapply in_cons_ell; right; tea.
-  Qed.
-  Let RPP'extf : forall Δ (ρ : Δ ≤ Γ) (wfΔ : [|-Δ]), forall n n', [Δ ||-<l > n ≅ n' : ℓf | EllRed (l:=l) wfΔ] ->
-      [Δ ||-< l > P⟨wk_up ℓ ρ⟩[(tBox ℓ (tEval ℓf n))..] ≅ P'⟨wk_up ℓ ρ⟩[(tBox ℓ (tEval ℓf n'))..]].
-  Proof.
-    intros * Rn0.
-    unshelve eapply RPP'ext; tea.
-    eapply boxRed.
-    + eapply evalRedEq; tea.
-    + intros ?? inℓ.
-      eapply evalnat_to_termRed, lrefl; tea.
-      eapply in_cons_ell; right; tea.
-  Qed.
+  Proof. now eapply LREllExtRed. Qed.
 
-  Let RPP't : [Γ ||-< l > P[t..] ≅ P'[t'..]].
+  Lemma ePP'b b (ℓb := cons_ell ℓ k b):
+      LREllExt Γ l ℓb (cowk Γ ℓ ℓb P) (cowk Γ ℓ ℓb P').
+  Proof. eapply LREllExtcowk, ePP'. eapply Fwk_F1. Qed.
+
+  Let RPP'a : [Γ ||-< l > P[a..] ≅ P'[a'..]].
   Proof.
     rewrite <- (wk_id_ren_on (Γ,,ℓ) P), <- (wk_id_ren_on (Γ,,ℓ) P'),
       <- 2 wk_up_wk_id.
-    unshelve eapply RPP'ext; tea.
+    unshelve eapply ePP'; tea.
   Qed.
-  Context {ht ht' hf hf'}
-    (Rhtext : forall Δ (ρ : Δ ≤ Γ) (wfΔ : [|-Δ]), forall n n' (Rn : [Δ ||-< l > n ≅ n' : ℓt | EllRed (l:=l) wfΔ]),
-      [Δ ||-< l > ht⟨wk_up ℓt ρ⟩[n..] ≅ ht'⟨wk_up ℓt ρ⟩[n'..] :
-        term_decl P⟨wk_up ℓ ρ⟩[(tBox ℓ (tEval ℓt n))..] | RPP'extt Δ ρ wfΔ _ _ Rn])
-    (Rhfext : forall Δ (ρ : Δ ≤ Γ) (wfΔ : [|-Δ]), forall n n' (Rn : [Δ ||-< l > n ≅ n' : ℓf | EllRed (l:=l) wfΔ]),
-      [Δ ||-< l > hf⟨wk_up ℓf ρ⟩[n..] ≅ hf'⟨wk_up ℓf ρ⟩[n'..] :
-        term_decl P⟨wk_up ℓ ρ⟩[(tBox ℓ (tEval ℓf n))..] | RPP'extf Δ ρ wfΔ _ _ Rn]).
+  Context
+    `(ehtht' : LREllExtTm (ePP'b true) ht ht')
+    `(ehfhf' : LREllExtTm (ePP'b false) hf hf').
 
-  Let RPext : forall Δ (ρ : Δ ≤ Γ) (wfΔ : [|-Δ]), forall n n', [Δ ||-< l > n ≅ n' : ℓ | EllRed (l:=l) wfΔ] ->
-      [Δ ||-< l > P⟨wk_up ℓ ρ⟩[n..] ≅ P⟨wk_up ℓ ρ⟩[n'..]].
-  Proof.
-    intros * Rn0.
-    etransitivity; [|symmetry]; eapply RPP'ext.
-    1: eapply Rn0.
-    eapply urefl; tea.
-  Qed.
+  Let eP : LREllExt Γ l ℓ P P.
+  Proof. now eapply lrefl. Qed.
 
-  Let RPP'tt := RPP'extt _ (wk1 ℓt) wfΓℓt _ _ (var0Ell _).
-  Let Rht : [Γ,,ℓt ||-< l > ht ≅ ht' : _|RPP'tt].
-  Proof.
-    specialize (Rhtext _ (wk1 ℓt) wfΓℓt _ _ (var0Ell _)) as Rht.
-    now rewrite ! wk1_eta in Rht.
-  Qed.
-  Let RPP'ff := RPP'extf _ (wk1 ℓf) wfΓℓf _ _ (var0Ell _).
-  Let Rhf : [Γ,,ℓf ||-< l > hf ≅ hf' : _|RPP'ff].
-  Proof.
-    specialize (Rhfext _ (wk1 ℓf) wfΓℓf _ _ (var0Ell _)) as Rhf.
-    now rewrite ! wk1_eta in Rhf.
-  Qed.
+  Let Rht := LREllExtTmRed _ _ _ wfΓ _ ehtht' : [Γ,,ℓt ||-< l > ht ≅ ht' : _|_].
+  Let Rhf := LREllExtTmRed _ _ _ wfΓ _ ehfhf' : [Γ,,ℓf ||-< l > hf ≅ hf' : _|_].
+
   Lemma EllElimRedEq {b b'} : [Γ ||-< l > b ≅ b' : tBool | RB] ->
-    [Γ ||-< l > tApp (tEval ℓ t) (nat_to_term k) ≅ b : tBool | RB] ->
-    [Γ ||-< l > tEllElim k ℓ P ht hf t b ≅ tEllElim k ℓ P' ht' hf' t' b' : term_decl P[t..] | RPP't].
+    [Γ ||-< l > tApp (tEval ℓ a) (nat_to_term k) ≅ b : tBool | RB] ->
+    [Γ ||-< l > tEllElim k ℓ P ht hf a b ≅ tEllElim k ℓ P' ht' hf' a' b' : term_decl P[a..] | RPP'a].
   Proof.
-    intros Rb Rtkb.
+    intros Rb Rakb.
     eapply (dSplit_bind Rb).
     intros ??? oB oRb.
     unshelve eapply Wpackrefold; tea.
@@ -999,32 +1050,182 @@ End SEllElimRedEq.
     eapply irrLREq, SEllElimRedEq.
     1: now rewrite <- subst_ren_wk_up.
     Unshelve. all:cycle 4; tea.
-    + intros Ξ ρΞ wfΞ n n' Rn.
-      replace P⟨_⟩⟨_⟩ with P⟨wk_up ℓ (ρΞ ∘w ρ)⟩
-        by now rewrite <- wk_up_wk_comp, wk_comp_ren_on.
-      replace P'⟨_⟩⟨_⟩ with P'⟨wk_up ℓ (ρΞ ∘w ρ)⟩
-        by now rewrite <- wk_up_wk_comp, wk_comp_ren_on.
-      now eapply RPP'ext.
+    + now eapply wkLREllExt.
     + eapply wkEll; tea.
-    + intros Ξ ρΞ wfΞ n n' Rn.
-      replace ht⟨_⟩⟨_⟩ with ht⟨wk_up ℓt (ρΞ ∘w ρ)⟩
-        by now rewrite <- wk_up_wk_comp, wk_comp_ren_on.
-      replace ht'⟨_⟩⟨_⟩ with ht'⟨wk_up ℓt (ρΞ ∘w ρ)⟩
-        by now rewrite <- wk_up_wk_comp, wk_comp_ren_on.
-      unshelve eapply irrLREq, Rhtext; tea.
-      f_equal; now rewrite <- wk_up_wk_comp, wk_comp_ren_on.
-    + intros Ξ ρΞ wfΞ n n' Rn.
-      replace hf⟨_⟩⟨_⟩ with hf⟨wk_up ℓf (ρΞ ∘w ρ)⟩
-        by now rewrite <- wk_up_wk_comp, wk_comp_ren_on.
-      replace hf'⟨_⟩⟨_⟩ with hf'⟨wk_up ℓf (ρΞ ∘w ρ)⟩
-        by now rewrite <- wk_up_wk_comp, wk_comp_ren_on.
-      unshelve eapply irrLREq, Rhfext; tea.
-      f_equal; now rewrite <- wk_up_wk_comp, wk_comp_ren_on.
+    + unshelve eapply irrLREllExtEqTm, wkLREllExtTm, ehtht'; tea.
+      now rewrite cowk_up.
+    + unshelve eapply irrLREllExtEqTm, wkLREllExtTm, ehfhf'; tea.
+      now rewrite cowk_up.
     + now unshelve eapply SirrLR, Rb.
     + rewrite <- (wk_nat_to_term ρ), wk_eval, wk_app.
-      now unshelve now eapply irrLREq, wkLRTm, Rtkb.
+      now unshelve now eapply irrLREq, wkLRTm, Rakb.
+  Qed.
+  Lemma EllElimTrueRedEq :
+    [Γ ||-< l > tApp (tEval ℓ a) (nat_to_term k) ≅ tTrue : tBool | RB] ->
+    [Γ ||-< l > tEllElim k ℓ P ht hf a tTrue ≅ ht[(tBox ℓt (tEval ℓ a))..] : term_decl P[a..] | RPP'a].
+  Proof.
+    intros Rakt.
+    eapply redSubstLeftTmEq.
+    2: eapply redtm_ellElimTrue; escape; tea.
+    unshelve eapply irrLRConv, LREllExtTmnow, lrefl, ehtht'; tea.
+    { eapply boxRed, appEvalcons_ell; tea.
+      now eapply evalRedEq, lrefl. }
+    rewrite cowk_spec.
+    unshelve eapply LREllExtnow, castEtaEllRed; tea.
+    + now eapply lrefl.
+    + now eapply appEvalcons_ell.
+    + eapply Fwk_F1.
   Qed.
 End EllElimRedEq.
+Lemma redtm_simple_beta :
+forall {Γ : context} {A B t u : term},
+[Γ |- A] -> [Γ |- B] ->
+[Γ,, A |- t : term_decl B⟨@wk1 Γ A⟩] ->
+[Γ |- u : A] -> [Γ |- tApp (tLambda A t) u ⤳* t[u..] : B].
+Proof.
+  intros.
+  replace B with B⟨@wk1 Γ A⟩[u..] by now rewrite shift_subst1.
+  eapply redtm_beta; tea.
+Qed.
+
+Create HintDb paupergtyping.
+
+Lemma wfc_consnat `(wfΓ : [|-Γ ]) : [|-Γ ,, tNat].
+Proof. eapply wfc_cons, wft_term, ty_nat; tea. Qed.
+Lemma wfc_consbool `(wfΓ : [|-Γ ]) : [|-Γ ,, tBool].
+Proof. eapply wfc_cons, wft_term, ty_bool; tea. Qed.
+Lemma wfc_constree `(wfΓ : [|-Γ ]) : [|-Γ ,, tTree].
+Proof. eapply wfc_cons, wft_term, ty_tree; tea. Qed.
+
+
+Hint Resolve wfc_consnat wfc_consbool wfc_constree | 0 : paupergtyping.
+Hint Resolve wft_term ty_nat ty_bool ty_tree | 2 : paupergtyping.
+
+
+Ltac paupergtyping := eauto 20 with paupergtyping typeclass_instances.
+
+  Lemma dEvalNodeRed `{wfΓ : [|-Γ]} {l : TypeLevel} {n n' f f' dt dt' df df'} :
+    [Γ ||-< l > f ≅ f': _ | NtoBRed (l:=l) wfΓ] ->
+    [Γ ||-< l > n ≅ n': _ | natRed (l:=l) wfΓ] ->
+    [Γ ||-< l > dt ≅ dt': _ | treeRed (l:=l) wfΓ] ->
+    [Γ ||-< l > df ≅ df': _ | treeRed (l:=l) wfΓ] ->
+    [Γ ||-< l > dEval' Γ (tNode n dt df) f ≅
+      tBoolElim tNat (dEval' Γ dt' f') (dEval' Γ df' f') (tApp f' n') : _ | natRed (l:=l) wfΓ].
+  Proof.
+    intros Rf Rn Rdt Rdf.
+    unfold dEval' at 1.
+    pose (RN := natRed (l:=l) wfΓ).
+    pose (RT := treeRed (l:=l) wfΓ).
+    assert (Revalt : [Γ||-< l > dEval' Γ dt f ≅ dEval' Γ dt' f' : tNat | RN] )
+      by (eapply dEvalRed; now eapply irrLR).
+    assert (Revalf : [Γ||-< l > dEval' Γ df f ≅ dEval' Γ df' f' : tNat | RN] )
+      by (eapply dEvalRed; now eapply irrLR).
+    eapply redSubstLeftTmEq; cycle 1.
+    + escape.
+      etransitivity.
+      eapply (redtm_treeElimNode (P:=tNat)); paupergtyping.
+      now eapply (ty_id' (A:=tNat)).
+      now unshelve (eapply escapeSplitTm, dEvalNodeRed, irrLR, lrefl; tea).
+      change (tTreeElim _ _ (dEvalNode' ?Γ ?f) ?d) with (dEval' Γ d f).
+      set (T0 := tNat).
+      etransitivity.
+      eapply (redtm_app (B:=T0)); tea.
+      set (T1 := tProd tNat T0).
+      etransitivity.
+      eapply (redtm_app (B:=T1)); tea.
+      set (T2 := tProd tNat T1).
+      etransitivity.
+      eapply (redtm_app (B:=T2)); tea.
+      set (T3 := tProd tTree T2).
+      etransitivity.
+      eapply (redtm_app (B:=T3)); tea.
+      set (T4 := tProd tTree T3).
+      unfold dEvalNode'.
+      eapply (redtm_beta (B:=T4)); tea.
+      eapply ty_lam, ty_lam, ty_lam, ty_lam, (ty_boolElim (P:= T0));
+        paupergtyping.
+      eapply ty_var, in_there' with (A:=T0), in_here'; paupergtyping.
+      eapply ty_var, in_here'; paupergtyping.
+      eapply ty_simple_app, ty_var; paupergtyping.
+      rewrite ! wk_comp_ren_on.
+      unshelve eapply (ty_wk _ _ EscLRf); paupergtyping.
+      repeat eapply in_there' with (A:=tNat); eapply in_here'.
+      rewrite to_subst_sound.
+      repeat change (tLambda ?X ?Y)[?σ] with (tLambda X Y[up_subst σ]).
+      change (tBoolElim ?X ?v1 ?v0 (tApp ?f ?v4))[?σ]
+        with (tBoolElim X v1 v0 (tApp f[σ] v4[σ])).
+      erewrite ! subst_rel_S, subst_rel_O,
+        <- ! subst_up_wk1.
+      change tNat[_] with tNat; change tTree[_] with tTree.
+      rewrite <- to_subst_sound, shift_subst1, ! wk_app.
+      eapply (redtm_beta (B:=T3)); tea.
+      eapply ty_lam, ty_lam, ty_lam, (ty_boolElim (P:= T0));
+        paupergtyping.
+      eapply ty_var, in_there' with (A:=T0), in_here'; paupergtyping.
+      eapply ty_var, in_here'; paupergtyping.
+      rewrite ! wk_comp_ren_on.
+      eapply (ty_wk (A:=tBool)); paupergtyping.
+      now eapply ty_simple_app.
+      rewrite to_subst_sound.
+      repeat change (tLambda ?X ?Y)[?σ] with (tLambda X Y[up_subst σ]).
+      change (tBoolElim ?X ?v1 ?v0 ?f)[?σ]
+        with (tBoolElim X v1 v0 f[σ]).
+      erewrite <- !  subst_up_wk1.
+      change tNat[_] with tNat; change tTree[_] with tTree.
+      rewrite <- to_subst_sound, shift_subst1.
+      eapply (redtm_beta (B:=T2)); tea.
+      eapply ty_lam, ty_lam, (ty_boolElim (P:= T0));
+        paupergtyping.
+      eapply ty_var, in_there' with (A:=T0), in_here'; paupergtyping.
+      eapply ty_var, in_here'; paupergtyping.
+      rewrite ! wk_comp_ren_on.
+      eapply (ty_wk (A:=tBool)); paupergtyping.
+      now eapply ty_simple_app.
+      rewrite to_subst_sound.
+      repeat change (tLambda ?X ?Y)[?σ] with (tLambda X Y[up_subst σ]).
+      change (tBoolElim ?X ?v1 ?v0 ?f)[?σ]
+        with (tBoolElim X v1 v0 f[σ]).
+      erewrite <- !  subst_up_wk1.
+      change tNat[_] with tNat.
+      rewrite <- to_subst_sound, shift_subst1.
+      eapply (redtm_beta (B:=T1)); tea.
+      eapply ty_lam, (ty_boolElim (P:= T0));
+        paupergtyping.
+      eapply ty_var, in_there' with (A:=T0), in_here'; paupergtyping.
+      eapply ty_var, in_here'; paupergtyping.
+      rewrite ! wk_comp_ren_on.
+      eapply (ty_wk (A:=tBool)); paupergtyping.
+      now eapply ty_simple_app.
+      rewrite to_subst_sound.
+      change (tLambda ?X ?Y)[?σ] with (tLambda X Y[up_subst σ]).
+      change (tBoolElim ?X ?v1 ?v0 ?f)[?σ]
+        with (tBoolElim X v1[σ] v0 f[σ]).
+      erewrite ! subst_rel_S, subst_rel_O,
+        <- ! subst_up_wk1.
+      change tNat[_] with tNat.
+      rewrite <- to_subst_sound, shift_subst1.
+      eapply (redtm_beta (B:=T0)); tea.
+      eapply (ty_boolElim (P:= T0));
+        paupergtyping.
+      eapply (ty_wk (A:=T0)); paupergtyping.
+      eapply ty_var, in_here'; paupergtyping.
+      eapply (ty_wk (A:=tBool)); paupergtyping.
+      now eapply ty_simple_app.
+    + rewrite to_subst_sound.
+      change (tBoolElim ?X ?ht ?v0 ?f)[?σ]
+        with (tBoolElim X ht[σ] v0[σ] f[σ]).
+      rewrite subst_rel_O,
+        <- ! to_subst_sound, ! shift_subst1.
+      unshelve eapply irrLR, (boolElimRedEq (P:=tNat) (Q:=tNat)); tea.
+      - eapply (Tree.shiftPolyRed (boolRed wfΓ) (natRed wfΓ)).
+      - unshelve now eapply irrLR, simple_appcongTerm.
+        now eapply boolRed.
+      - now eapply irrLR.
+      - now eapply irrLR.
+  Qed.
+
+
+
 
 (* Lemma dEval'Red {Γ d d' n n' l} (wfΓ : [|- Γ]) :
   [Γ ||-< l > d ≅ d' : _ | treeRed (l:=l) wfΓ] ->

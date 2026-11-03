@@ -96,6 +96,44 @@ Section SimpleArrow.
     now rewrite wk_arr'.
   Qed.
 
+(*   Generalizable All Variables.
+  Lemma SarrDomRed `(RΠ : [Γ ||-S<l> arr' Γ F G ≅ arr' Γ F' G']) : [Γ ||-S< l > F ≅ F' ].
+  Proof.
+    assert (wfΓ : [|-Γ]) by now escape; gtyping.
+    set (NΠ := (normRedΠ RΠ).(ParamRedTy.polyRed).(PolyRed.shpRed) wk_id wfΓ).
+    now rewrite ! wk_id_ren_on in NΠ.
+  Qed.
+  Lemma SarrCodRed `(RΠ : [Γ ||-S<l> arr' Γ F G ≅ arr' Γ F' G']) : [Γ ||-< l > G ≅ G' ].
+  Proof.
+    assert (wfΓ : [|-Γ]) by now escape; gtyping.
+    set (NΠ := (normRedΠ RΠ).(PolyRed.posRed)).
+    erewrite <- (shift_subst1 (A:=F) (B:=G) (a:=tRel 0)),  <- (shift_subst1 (A:=F') (B:=G') (a:=tRel 0)).
+    eapply instKripkeSubst.
+    intros.
+    eapply NΠ, hab.
+    eapply NΠ.
+    Search _⟨wk1 _⟩[_..].
+    specialize (NΠ _ (tRel 0) (tRel 0) wk_id wfΓ).
+    cbn in NΠ.  Svar0
+    erewrite <- (wk1_eta (t:=G) (A:=F)), <- (wk1_eta (t:=G') (A:=F')).
+    cbn in NΠ. 
+    refine (NΠ _ _ _ _ _ _).
+    erewrite <- (wk1_eta (t:=G) (A:=F)), <- (wk1_eta (t:=G') (A:=F')).
+    specialize (NΠ _ (tRel 0) (tRel 0) wk_id wfΓ).
+    now rewrite ! wk_id_ren_on in NΠ.
+  Qed.
+    destruct NΠ.
+    eapply PolyRed.shpRed in NΠ.
+  Lemma arrDomRed `(RΠ : [Γ ||-<l> arr' Γ F G ≅ arr' Γ F' G']) : [Γ ||-< l > F ≅ F' ].
+  PRoof
+
+  Lemma simple_appcongTerm' {Γ t t' u u' F F' G G' l}
+    {RF : [Γ ||-<l> F ≅ F']}
+    (RG : [Γ ||-<l> G ≅ G'])
+    (RΠ : [Γ ||-<l> arr' Γ F G ≅ arr' Γ F' G'])
+    (Rtt' : [Γ ||-<l> t ≅ t' : _ | RΠ])
+    (Ruu' : [Γ ||-<l> u ≅ u' : F | RF ]) :
+      [Γ ||-<l> tApp t u ≅ tApp t' u' : G | RG]. *)
 
 
 End SimpleArrow.

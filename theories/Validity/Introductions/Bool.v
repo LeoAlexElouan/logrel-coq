@@ -56,11 +56,8 @@ Section BoolElimValid.
     eapply irrLREq. 1: now rewrite subst_ren_subst_up.
     change (tBoolElim ?P ?ht ?hf ?n)[?σ] with (tBoolElim P[up_subst σ] ht[σ] hf[σ] n[σ]).
     unshelve eapply boolElimRedEq; tea.
-    2-4: now escape.
-    + clear dependent n; clear dependent n'; intros Ξ wfΞ ρΞ ?? Rnn'.
-      rewrite 2subst_ren_wk, 2to_subst_sound, 2subst_comp_on.
-      unshelve (eapply validTyExt, irrelevanceSubstEqExt, consWkSubstEq; tea); tea.
-      all: now rewrite eq_upwk.
+    + now eapply (Lambda.validPolyRed VN).
+    + now eapply irrLR.
     + eapply irrLREq; tea; now rewrite subst_ren_subst_up.
     + eapply irrLREq; tea; now rewrite subst_ren_subst_up.
   Qed.

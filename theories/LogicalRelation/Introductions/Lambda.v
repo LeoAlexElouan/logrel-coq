@@ -1,7 +1,6 @@
 From LogRel Require Import Utils Syntax.All GenericTyping LogicalRelation Monad.
 From LogRel.LogicalRelation Require Import Properties.
 From LogRel.LogicalRelation.Introductions Require Import Poly Pi Application.
-From LogRel.Validity Require Import Validity Irrelevance Properties Pi Application Var ValidityTactics.
 
 Set Universe Polymorphism.
 Set Printing Primitive Projection Parameters.
@@ -109,170 +108,249 @@ Context `{GenericTypingProperties}.
     eapply (PiRedTmEq.eqApp Rtu ρ wfΔ hab).
   Qed.
 
+(*   Section PolyRed. *)
 
-  Section Ext.
+  #[projections(primitive)]Record PolyRed {Γ l F F' G G'} := {
+    shpRed : [Γ ||-< l > F ≅ F'];
+    posRed : forall Δ (wfΔ: [|-Δ]) (ρ : Δ ≤ Γ)
+      `(Rab : [Δ ||-< l > a ≅ b : term_decl F⟨ρ⟩ | wkLRTy ρ wfΔ shpRed]),
+      [Δ ||-< l > G⟨wk_up F ρ⟩[a..] ≅ G'⟨wk_up F' ρ⟩[b..]];
+  }.
+  #[global]Arguments PolyRed : clear implicits.
 
-  Context `(RF : [Γ ||-< l > F ≅ F']).
 
-  Definition LRExt G G' :=
-    forall Δ `(wfΔ : [|-Δ]) (ρ : Δ ≤ Γ)
-      `(Rab : [Δ ||-< l > a ≅ b : term_decl F⟨ρ⟩ | wkLRTy ρ wfΔ RF]),
-      [Δ ||-< l > G⟨wk_up F ρ⟩[a..] ≅ G'⟨wk_up F' ρ⟩[b..]].
-
-  #[global]Instance perExt : PER LRExt.
+  #[global]Instance perPolyRed Γ l F F': PER (PolyRed Γ l F F').
   Proof.
     constructor.
-    + intros G G' eGG' ??????.
-      symmetry; unshelve eapply eGG'; tea.
-      symmetry; eapply Rab.
-    + intros G G' G'' eGG' eG'G'' ??????.
-      etransitivity; [unshelve eapply eGG' | unshelve eapply eG'G'']; tea.
-      eapply urefl, Rab.
+    + intros G G' [RFF' eGG'].
+      unshelve econstructor.
+      - eapply RFF'.
+      - intros ??????.
+        symmetry; unshelve eapply eGG'; tea.
+        now symmetry.
+    + intros G G' G'' [RFF' eGG'] [RFF'' eG'G''].
+      unshelve econstructor.
+      - eapply RFF'.
+      - intros ??????.
+        etransitivity; [unshelve eapply eGG' | unshelve eapply eG'G'']; tea.
+        eapply urefl, irrLR, Rab.
   Qed.
 
-  Context (wfΓ : [|-Γ]).
+  Lemma perPolyRedshp {Γ l G G'} : PER (fun F F' => PolyRed Γ l F F' G G').
+  Proof.
+    constructor.
+    + intros F F' [RFF' pGG'].
+      unshelve econstructor.
+      - now symmetry.
+      - intros ??????.
+        unshelve eapply pGG', irrLRConv, Rab; tea.
+        symmetry.
+        now eapply wkLRTy, RFF'.
+    + intros F F' F'' [RFF' pGG'] [RFF'' pG'G''].
+      unshelve econstructor.
+      - now etransitivity.
+      - intros ??????.
+        now unshelve eapply pGG', irrLR, Rab.
+  Qed.
 
-  Let wfΓF : [|- Γ,, F ].
-  Proof. now eapply wfc_cons; escape. Qed.
-  Let wfΓF' : [|- Γ,, F' ].
-  Proof. now eapply wfc_cons; escape. Qed.
+  Lemma wfc_PolyRed `(pFGF'G' : PolyRed Γ l F F' G G') : [|-Γ].
+  Proof.
+    destruct pFGF'G'; escape; gtyping.
+  Qed.
 
-  Lemma LRExtRed `(eGG' : LRExt G G') :
+  Lemma PolyRedRed `(pFGF'G' : PolyRed Γ l F F' G G') :
     [Γ,, F ||-< l > G ≅ G'].
   Proof.
     rewrite <- (@wk1_eta Γ F G), <- (@wk1_eta Γ F G').
-    unshelve eapply eGG'; tea.
-    now eapply var0.
+    unshelve eapply pFGF'G', var0, eq_refl; tea.
+    eapply wfc_cons; destruct pFGF'G'; escape; gtyping.
   Qed.
 
-  Lemma LRExtnow `(eGG' : LRExt G G') `(Rab : [Γ ||-S< l > a ≅ b : F | RF]) :
+  Lemma PolyRedRed' `(pFGF'G' : PolyRed Γ l F F' G G') :
+    [Γ,, F' ||-< l > G ≅ G'].
+  Proof.
+    rewrite <- (@wk1_eta Γ F' G), <- (@wk1_eta Γ F' G').
+    unshelve eapply pFGF'G', var0conv, convty_wk, convty_equiv.
+    1,2: eapply wfc_cons.
+    all: destruct pFGF'G'; escape; gtyping.
+  Qed.
+
+  Lemma PolyRedNow `(pFGF'G' : PolyRed Γ l F F' G G') `(Rab : [_ ||-< _ > a ≅ b : _ | shpRed pFGF'G']) :
     [Γ ||-< l > G[a..] ≅ G'[b..]].
   Proof.
     replace G with G⟨wk_up F (@wk_id Γ)⟩.
     replace G' with G'⟨wk_up F' (@wk_id Γ)⟩.
     2,3 : now rewrite wk_up_wk_id, wk_id_ren_on.
-    unshelve eapply eGG'; tea.
+    unshelve eapply pFGF'G'; tea.
+    1: escape; gtyping.
     eapply irrLREq, Rab.
     now rewrite wk_id_ren_on.
   Qed.
 
-  Lemma LRExtRed' `(eGG' : LRExt G G') :
-    [Γ,, F' ||-< l > G ≅ G'].
-  Proof.
-    rewrite <- (@wk1_eta Γ F' G), <- (@wk1_eta Γ F' G').
-    unshelve eapply eGG'; tea.
-    eapply var0conv, convty_wk, convty_equiv; escape; tea.
-  Qed.
+  #[projections(primitive)]Record PolyRedTm `(pFG : PolyRed Γ l F F' G G') t t' := {
+    tmRed : forall Δ (wfΔ: [|-Δ]) (ρ : Δ ≤ Γ)
+      `(Rab : [Δ ||-< l > a ≅ b : term_decl F⟨ρ⟩ | wkLRTy ρ wfΔ (shpRed pFG)]),
+      [Δ ||-< l > t⟨wk_up F ρ⟩[a..] ≅ t'⟨wk_up F' ρ⟩[b..] : _ | posRed pFG Δ wfΔ ρ Rab];
+    }.
+  Arguments tmRed {_ _ _ _ _ _ _ _ _} _ _ _ _ {_ _}.
 
-
-  Definition LRExtTm `(eGG' : LRExt G G') t t' := forall Δ `(wfΔ : [|-Δ]) (ρ : Δ ≤ Γ)
-      `(Rab : [Δ ||-< l > a ≅ b : term_decl F⟨ρ⟩ | wkLRTy ρ wfΔ RF]),
-      [Δ ||-< l > t⟨wk_up F ρ⟩[a..] ≅ t'⟨wk_up F' ρ⟩[b..] : _ | eGG' _ _ _ _ _ Rab].
-
-  #[global]Instance perExtTm `(eGG' : LRExt G G') : PER (LRExtTm eGG').
+  #[global]Instance perPolyRedTm `(pGG' : PolyRed Γ l F F' G G') : PER (PolyRedTm pGG').
   Proof.
     constructor.
-    + intros t t' ett' ??????.
-      symmetry.
-      unshelve eapply irrLRConv, ett'; tea.
+    + intros t t' ptt'.
+      constructor; symmetry.
+      unshelve eapply irrLRConv, ptt'; tea.
       { now symmetry. }
-      set (eG := lrefl eGG').
-      eapply eG, PER_Symmetric, Rab.
-    + intros t t' t'' ett' et't'' ??????.
-      etransitivity.
-      - eapply ett'.
-      - unshelve eapply irrLRConv, et't''; tea.
+      set (pG := lrefl pGG').
+      now unshelve eapply pG, PER_Symmetric, irrLR, Rab.
+    + intros t t' t'' ptt' pt't''.
+      constructor; etransitivity.
+      - eapply ptt'.
+      - unshelve eapply irrLRConv, pt't''; tea.
         { now eapply urefl. }
-        set (eG := lrefl eGG').
-        eapply eG, PER_Symmetric, Rab.
+        set (pG := lrefl pGG').
+        now unshelve eapply pG, PER_Symmetric, irrLR, Rab.
   Qed.
-
-  Lemma LRExtTmRed `(eGG' : LRExt G G') `(ett' : LRExtTm eGG' t t') :
-    [Γ,, F ||-< l > t ≅ t' : G | LRExtRed eGG' ].
+  Lemma PolyRedTmRed `(pFG : PolyRed Γ l F F' G G') `(pt : PolyRedTm pFG t t') :
+    [Γ,, F ||-< l > t ≅ t' : _ | PolyRedRed pFG].
   Proof.
     rewrite <- (@wk1_eta Γ F t), <- (@wk1_eta Γ F t').
-    unshelve eapply irrLREq, ett'; tea.
+    unshelve eapply irrLREq, pt; tea.
+    + eapply wfc_cons; destruct pFG; escape; gtyping.
     + now eapply var0.
     + now rewrite wk1_eta.
   Qed.
 
-  Lemma LRExtTmRed' `(eGG' : LRExt G G') `(ett' : LRExtTm eGG' t t') :
-    [Γ,, F' ||-< l > t ≅ t' : G | LRExtRed' eGG' ].
+  Lemma PolyRedTmRed' `(pFG : PolyRed Γ l F F' G G') `(pt : PolyRedTm pFG t t') :
+    [Γ,, F' ||-< l > t ≅ t' : _ | PolyRedRed' pFG].
   Proof.
     rewrite <- (@wk1_eta Γ F' t), <- (@wk1_eta Γ F' t').
-    unshelve eapply irrLREq, ett'; tea.
-    + eapply var0conv, convty_wk; tea.
-      now symmetry; escape.
+    unshelve eapply irrLREq, pt; tea.
+    + eapply wfc_cons; destruct pFG; escape; gtyping.
+    + eapply var0conv, convty_wk, PER_Symmetric; tea.
+      1: eapply wfc_cons.
+      all: destruct pFG; escape; gtyping.
     + change G⟨_⟩ with G⟨wk_up F (@wk1 Γ F)⟩. now rewrite wk1_eta.
   Qed.
 
-  Lemma LRExtTmnow `(eGG' : LRExt G G') `(ett' : LRExtTm eGG' t t')
-      `(Rab : [Γ ||-S< l > a ≅ b : F | RF]) :
-    [Γ ||-< l > t[a..] ≅ t'[b..] : term_decl G[a..] | LRExtnow eGG' Rab].
+  Lemma PolyRedTmNow `(pFG : PolyRed Γ l F F' G G') `(pt : PolyRedTm pFG t t')
+      `(Rab : [Γ ||-S< l > a ≅ b : F | shpRed pFG]) :
+    [Γ ||-< l > t[a..] ≅ t'[b..] : term_decl G[a..] | PolyRedNow pFG Rab].
   Proof.
     replace t with t⟨wk_up F (@wk_id Γ)⟩.
     replace t' with t'⟨wk_up F' (@wk_id Γ)⟩.
     2,3 : now rewrite wk_up_wk_id, wk_id_ren_on.
-    unshelve eapply irrLREq, ett'; tea.
+    unshelve eapply irrLREq, pt; tea.
+    1: now eapply wfc_PolyRed.
     2: now rewrite wk_up_wk_id, wk_id_ren_on.
     eapply irrLREq, Rab.
     now rewrite wk_id_ren_on.
   Qed.
 
-
-  End Ext.
-
-  Lemma irrLRExt {Γ l F F'} (RF RF' : [Γ ||-< l > F ≅ F' ]) `(eGG' : LRExt RF G G') :
-    LRExt RF' G G'.
+  Lemma wkPolyRed `(ρ : Δ ≤ Γ) (wfΔ : [|-Δ]) `(pFG : PolyRed Γ l F F' G G') :
+    PolyRed Δ l F⟨ρ⟩ F'⟨ρ⟩ G⟨wk_up F ρ⟩ G'⟨wk_up F' ρ⟩.
   Proof.
-    intros ??????.
-    unshelve eapply eGG', irrLR, Rab; tea.
-  Qed.
-
-  Lemma wkLRExt `(RF : [Γ ||-< l > F ≅ F']) {Δ} (ρ : Δ ≤ Γ) (wfΔ : [|-Δ]) `(eGG' : LRExt RF G G') :
-    LRExt (wkLRTy ρ wfΔ RF) G⟨wk_up F ρ⟩ G'⟨wk_up F' ρ⟩.
-  Proof.
-    intros Ξ wfΞ ρΞ ???.
+    unshelve econstructor.
+    + now eapply wkLRTy, pFG.
+    + intros Ξ wfΞ ρΞ ???.
     rewrite ! wk_comp_ren_on, (wk_up_wk_comp (A:=F) ρ),
       (wk_up_wk_comp (A:=F') ρ).
-    unshelve eapply eGG', irrLREq, Rab; tea.
+    unshelve eapply pFG, irrLREq, Rab; tea.
     now rewrite wk_comp_ren_on.
   Qed.
 
-  Lemma irrLRExtTm {Γ l F F'} (RF RF' : [Γ ||-< l > F ≅ F' ]) `(eGG' : LRExt RF G G')
-    (eGG'' : LRExt RF' G G') `(ett' : LRExtTm _ eGG' t t'):
-      LRExtTm _ eGG'' t t'.
+  Lemma irrPolyRedTm `(pFGG' : PolyRed Γ l F F' G G') `(pFGG'' : PolyRed Γ l F F'' G G'')
+    `(pt : PolyRedTm pFGG' t t'):
+      PolyRedTm pFGG'' t t'.
   Proof.
+    constructor.
     intros ??????.
-    unshelve eapply irrLR, ett'; tea.
+    unshelve eapply irrLR, pt; tea.
     eapply irrLR, Rab.
   Qed.
 
-  Lemma wkLRExtTm `(RF : [Γ ||-< l > F ≅ F']) {Δ} (ρ : Δ ≤ Γ) (wfΔ : [|-Δ]) `(eGG' : LRExt RF G G')
-    `(ett' : LRExtTm _ eGG' t t') :
-    LRExtTm _ (wkLRExt _ ρ wfΔ eGG') t⟨wk_up F ρ⟩ t'⟨wk_up F' ρ⟩.
+  Lemma irrPolyRedTmConv `(pFG' : PolyRed Γ l F' F G' G) `(pFG'' : PolyRed Γ l F' F'' G' G'')
+    `(pFG''' : PolyRed Γ l F'' F''' G'' G''')
+    `(pt : PolyRedTm pFG' t t'):
+      PolyRedTm pFG''' t t'.
   Proof.
+    constructor.
+    intros ??????.
+    unshelve eapply irrLRConv, pt; tea.
+    unshelve eapply irrLRConv, Rab.
+    - symmetry; now eapply wkLRTy, pFG''.
+    - unshelve eapply pFG'', lrefl, irrLRConv, Rab; tea.
+      symmetry; now eapply wkLRTy, pFG''.
+  Qed.
+
+  Lemma wkPolyRedTm {Δ} `(ρ : Δ ≤ Γ) (wfΔ : [|-Δ]) `(pFG : PolyRed Γ l F F' G G')
+    `(pt : PolyRedTm pFG t t') :
+    PolyRedTm (wkPolyRed ρ wfΔ pFG) t⟨wk_up F ρ⟩ t'⟨wk_up F' ρ⟩.
+  Proof.
+    constructor.
     intros Ξ wfΞ ρΞ ???.
     eapply irrLREq.
     shelve.
     rewrite ! wk_comp_ren_on, (wk_up_wk_comp (A:=F) ρ),
       (wk_up_wk_comp (A:=F') ρ).
-    unshelve eapply ett'; tea.
+    unshelve eapply pt; tea.
     eapply irrLREq, Rab.
     now rewrite wk_comp_ren_on.
     Unshelve.
     now rewrite wk_comp_ren_on, <- wk_up_wk_comp.
   Qed.
 
+
+  Definition SbetaRedTy `{RF : [Γ ||-S< l > F ≅ F']}
+    `(pGG' : PolyRed Γ l F F' G G')
+    `(Rab : [Γ ||-S< l > a ≅ b : F | RF]) :
+      [Γ ||-< l > G[a..] ≅ G'[b..]].
+  Proof.
+    intros.
+    unshelve eapply PolyRedNow, Wpack_return', Rab.
+    2: eapply pGG'.
+  Defined.
+
+  Lemma SbetaRed `{RF : [Γ ||-S< l > F ≅ F']}
+    `(pGG' : PolyRed Γ l F F' G G')
+    `(Rab : [Γ ||-S< l > a ≅ b : F | RF])
+    `(ptt' : PolyRedTm pGG' t t') :
+    [Γ ||-< l > tApp (tLambda F t) a ≅ t[a..] : term_decl G[a..] | SbetaRedTy pGG' Rab].
+  Proof.
+    pose (Rtt' := PolyRedTmRed _ ptt').
+    eapply redSubstLeftTmEq.
+    2: eapply redtm_beta; now escape.
+    unshelve eapply lrefl, irrLR, PolyRedTmNow, ptt'.
+    2: eapply Wpack_return', Rab.
+  Qed.
+
+  Lemma SbetaRed' `{RF : [Γ ||-S< l > F ≅ F']}
+    `(pGG' : PolyRed Γ l F F' G G')
+    `(Rab : [Γ ||-S< l > a ≅ b : F | RF])
+    `(ptt' : PolyRedTm pGG' t t') :
+    [Γ ||-< l > tApp (tLambda F' t) a ≅ t[a..] : term_decl G[a..] | SbetaRedTy pGG' Rab].
+  Proof.
+    pose (Rtt' := PolyRedTmRed' _ ptt').
+    eapply redSubstLeftTmEq.
+    2: eapply redtm_beta; escape; tea; eapply ty_conv; tea.
+    unshelve eapply lrefl, irrLR, PolyRedTmNow, ptt'.
+    2: eapply Wpack_return', Rab.
+  Qed.
+
   Section Strong.
 
-  Context {Γ F F' G G' l} {wfΓ:[|-Γ]}
+  Context {Γ F F' G G' l}
     {RF : [Γ ||-S< l > F ≅ F']}
-    (eGG' : LRExt (WAd_return RF) G G').
+    `(pGG' : PolyRed Γ l F F' G G').
+  Let wfΓ : [|-Γ].
+  Proof. escape; gtyping. Qed.
 
-  Let eG : LRExt (WAd_return RF) G G.
-  Proof.
-    eapply lrefl, eGG'.
+  Let pFG : PolyRed Γ l F F G G.
+  Proof. eapply lrefl.
+    unshelve econstructor.
+    - eapply lrefl, pGG'.
+    - intros ??????.
+      now unshelve eapply pGG', irrLR, Rab.
   Qed.
 
   Let wfΓF : [|- Γ,, F ].
@@ -282,11 +360,11 @@ Context `{GenericTypingProperties}.
 
   Let RGG' : [Γ,,F ||-< l > G ≅ G' ].
   Proof.
-    now eapply LRExtRed, eGG'.
+    now eapply PolyRedRed, pGG'.
   Defined.
   Let RGG'' : [Γ,,F' ||-< l > G ≅ G' ].
   Proof.
-    now eapply LRExtRed', eGG'.
+    now eapply PolyRedRed', pGG'.
   Defined.
   Lemma LambdaPiRed : [Γ ||-S< l > tProd F G ≅ tProd F' G'].
   Proof.
@@ -300,29 +378,53 @@ Context `{GenericTypingProperties}.
       - intros ?? wfΔ.
         now eapply SwkLR.
       - intros ????? Rab.
-        now unshelve eapply eGG', Wpack_return', Rab.
+        now unshelve eapply pGG', Wpack_return', Rab.
   Qed.
   Let RΠFG := LambdaPiRed.
 
   Section Cong.
 
-  Context `(ett' : LRExtTm _ eGG' t t').
+  Context `(ptt' : PolyRedTm pGG' t t').
 
-  Let et : LRExtTm _ eGG' t t.
-  Proof. eapply lrefl, ett'. Qed.
+  Let pt : PolyRedTm pGG' t t.
+  Proof. eapply lrefl, ptt'. Qed.
 
-  Let et' : LRExtTm _ eGG' t' t'.
-  Proof. eapply urefl, ett'. Qed.
+  Let pt' : PolyRedTm pGG' t' t'.
+  Proof. eapply urefl, ptt'. Qed.
 
 
   Let Rtt' : [Γ,,F ||-< l > t ≅ t' : G | RGG' ].
   Proof.
-    now eapply LRExtTmRed.
+    now eapply PolyRedTmRed.
   Qed.
   Let Rtt'' : [Γ,,F' ||-< l > t ≅ t' : G | RGG'' ].
   Proof.
-    now eapply LRExtTmRed'.
+    now eapply PolyRedTmRed'.
   Qed.
+
+  Let pGG'now : forall `(Rab : [Γ ||-S< l > a ≅ b : F | RF]),
+      [Γ ||-< l > G[a..] ≅ G'[b..]].
+  Proof.
+    intros.
+    unshelve eapply PolyRedNow, Wpack_return', Rab.
+    2: easy.
+  Defined.
+
+  Let ptt'now : forall `(Rab : [Γ ||-S< l > a ≅ b : F | RF]),
+      [Γ ||-< l > t[a..] ≅ t'[b..] : _ | pGG'now Rab].
+  Proof.
+    intros.
+    eapply PolyRedTmNow, ptt'.
+  Qed.
+
+
+(*   Lemma SbetaRed `(Rab : [Γ ||-S< l > a ≅ b : F | RF]) :
+    [Γ ||-< l > tApp (tLambda F t) a ≅ t[a..] : term_decl G[a..] | pGG'now Rab].
+  Proof.
+    eapply redSubstLeftTmEq.
+    2: eapply redtm_beta; now escape.
+    eapply lrefl, ptt'now.
+  Qed. *)
 
   Lemma lamPiRedTm :
     PiRedTm (normRedΠ RΠFG) (tLambda F t).
@@ -332,12 +434,7 @@ Context `{GenericTypingProperties}.
     1: now escape; eapply redtmwf_refl, ty_lam.
     eapply LamLRFun'; escape; tea; [now eapply lrefl|].
     intros ????? Rab.
-    set (RFwk := PolyRed.shpRed R ρ wfΔ : [Δ ||-S< l > F⟨ρ⟩ ≅ F'⟨ρ⟩]) in *.
-    change (ParamRedTy.domL R) with F.
-    change (ParamRedTy.domR R) with F'.
-    change (ParamRedTy.codL R) with G.
-    change (ParamRedTy.codR R) with G'.
-    unshelve eapply irrLR, et; tea.
+    unshelve eapply irrLR, pt; tea.
     eapply Wpack_return', Rab.
   Defined.
 
@@ -348,17 +445,11 @@ Context `{GenericTypingProperties}.
     exists (tLambda F' t').
     { escape. eapply redtmwf_refl, ty_conv.
       + eapply ty_lam; tea.
-      + eapply convty_prod; tea.
-        - now symmetry.
-        - now etransitivity; [|symmetry]. }
+      + eapply convty_prod, lrefl; tea.
+        now symmetry. }
     eapply LamLRFun'; escape ;tea.
     intros ????? Rab.
-    set (RFwk := PolyRed.shpRed R ρ wfΔ : [Δ ||-S< l > F⟨ρ⟩ ≅ F'⟨ρ⟩]) in *.
-    change (ParamRedTy.domL R) with F.
-    change (ParamRedTy.domR R) with F'.
-    change (ParamRedTy.codL R) with G.
-    change (ParamRedTy.codR R) with G'.
-    unshelve eapply irrLR, et'; tea.
+    unshelve eapply irrLR, pt'; tea.
     eapply Wpack_return', Rab.
   Defined.
 
@@ -376,41 +467,37 @@ Context `{GenericTypingProperties}.
       unfold lamPiRedTm, lamPiRedTm';
         cbn [PiRedTmEq.nf].
       rewrite <-! wk_lam.
-      eapply redSubstTmEq.
-      2,3: eapply redtm_beta.
-      3: refine (ty_wk (A:=G) _ (wfc_cons wfΔ _) _).
-      7: refine (ty_wk (A:=G') _ (wfc_cons wfΔ _) _).
-      2,3,6,7 : eapply wft_wk; tea.
-      2-9: escape; tea.
-      - unshelve eapply irrLR, ett'; tea.
-        eapply Wpack_return', Rab.
-      - eapply ty_conv; tea.
-      - eapply ty_conv, convty_wk; tea.
+      etransitivity; [|etransitivity].
+      - unshelve eapply irrLR, SbetaRed, wkPolyRedTm, ptt'; tea.
+      - unshelve eapply irrLR, ptt'; tea.
+        now eapply Wpack_return'.
+      - symmetry.
+        unshelve eapply irrLRConv, SbetaRed', PER_Symmetric, wkPolyRedTm, ptt'; tea.
+        * shelve.
+        * eapply urefl; tea.
+        * unshelve eapply posRed, PER_Symmetric, irrLR, Wpack_return, Rab; tea.
   Qed.
 
-  Let eGG'now : forall `(Rab : [Γ ||-S< l > a ≅ b : F | RF]),
+(*   Let pGG'now : forall `(Rab : [Γ ||-S< l > a ≅ b : F | RF]),
       [Γ ||-< l > G[a..] ≅ G'[b..]].
   Proof.
     intros.
-    eapply LRExtnow.
-    - tea.
-    - eapply eGG'.
-    - eapply Wpack_return', Rab.
+    now unshelve eapply PolyRedNow, Wpack_return', Rab.
   Defined.
 
-  Let ett'now : forall `(Rab : [Γ ||-S< l > a ≅ b : F | RF]),
-      [Γ ||-< l > t[a..] ≅ t'[b..] : _ | eGG'now Rab].
+  Let ptt'now : forall `(Rab : [Γ ||-S< l > a ≅ b : F | RF]),
+      [Γ ||-< l > t[a..] ≅ t'[b..] : _ | pGG'now Rab].
   Proof.
     intros.
-    eapply LRExtTmnow, ett'.
-  Qed.
+    eapply PolyRedTmNow, ptt'.
+  Qed. *)
 
-  Lemma SbetaRed `(Rab : [Γ ||-S< l > a ≅ b : F | RF]) :
-    [Γ ||-< l > tApp (tLambda F t) a ≅ t[a..] : term_decl G[a..] | eGG'now Rab].
+  Lemma SbetaRed'' `(Rab : [Γ ||-S< l > a ≅ b : F | RF]) :
+    [Γ ||-< l > tApp (tLambda F t) a ≅ t[a..] : term_decl G[a..] | pGG'now Rab].
   Proof.
     eapply redSubstLeftTmEq.
     2: eapply redtm_beta; now escape.
-    eapply lrefl, ett'now.
+    eapply lrefl, ptt'now.
   Qed.
 
   End Cong.
@@ -438,7 +525,7 @@ Context `{GenericTypingProperties}.
       - eapply in_here'.
   Qed.
 
-  Context `(ett' : LRExtTm _ eGG' (eta_expand' Γ F t) (eta_expand' Γ F t')).
+  Context `(ptt' : PolyRedTm pGG' (eta_expand' Γ F t) (eta_expand' Γ F t')).
 
   Lemma SetaeqRed
     (Rt : [Γ ||-S< l > t : _ | RΠFG])
@@ -463,7 +550,7 @@ Context `{GenericTypingProperties}.
         etransitivity; [etransitivity|].
         3 : eapply escapeSplitTm, etaNfRed.
         1: symmetry; eapply escapeSplitTm, etaNfRed.
-        now unshelve eapply escapeSplitTm, LRExtTmRed, ett'.
+        now unshelve eapply escapeSplitTm, PolyRedTmRed, ptt'.
     + intros ????? Rab.
       cbn zeta.
       etransitivity; [symmetry | etransitivity]; cycle 2.
@@ -474,14 +561,14 @@ Context `{GenericTypingProperties}.
           + shelve.
           + tea.
           + now eapply urefl.
-          + now unshelve eapply eG, PER_Symmetric,
+          + now unshelve eapply pFG, PER_Symmetric,
             Wpack_return', Rab. }
         eapply redtm_conv.
         * eapply redtm_app.
           2: now escape.
           erewrite wk_prod.
           eapply redtm_wk; tea.
-        * now unshelve eapply escapeSplitTy, eG, PER_Symmetric,
+        * now unshelve eapply escapeSplitTy, pFG, PER_Symmetric,
             Wpack_return', Rab.
       - destruct Πt as [[nft []]].
         eapply redSubstLeftTmEq.
@@ -494,175 +581,124 @@ Context `{GenericTypingProperties}.
         2-3: rewrite <- wk_app, to_subst_sound, <- subst_app;
           f_equal;
           now rewrite <- wk_up_wk1, <- to_subst_sound, shift_subst1.
-        unshelve eapply irrLR, ett'; tea.
+        unshelve eapply irrLR, ptt'; tea.
         eapply Wpack_return', Rab.
   Qed.
 
-(*   Context {t t'}
-    (Rtt'ext : forall `(wfΔ : [|-Δ]) (ρ : Δ ≤ Γ)
-      `(Rab : [Δ ||-< l > a ≅ b : term_decl F⟨ρ⟩ | wkLRTy ρ wfΔ (WAd_return RF)]),
-      [Δ ||-< l > tApp t⟨ρ⟩ a ≅ tApp t'⟨ρ⟩ b : _ | eGG' _ _ _ _ _ Rab]).
-
-  Lemma SetaeqRed
-    (Rt : [Γ ||-S< l > t : _ | RΠFG])
-    (Rt' : [Γ ||-S< l > t' : _ | RΠFG]) :
-    [Γ ||-S< l > t ≅ t' : _ | RΠFG].
-  Proof.
-    set (Πt := canonPi Rt).
-    set (Πt' := canonPi Rt').
-    unshelve eapply canonPi_inv, Build_PiRedTmEq'.
-    + eapply Πt.
-    + eapply Πt'.
-    + eapply convtm_eta.
-      - now escape.
-      - now escape.
-      - now destruct Πt as [[nft []]].
-      - destruct Πt as [[nft []]].
-        now eapply isLRFun_isWfFun.
-      - now destruct Πt' as [[nft' []]].
-      - destruct Πt' as [[nft' []]].
-        now eapply isLRFun_isWfFun.
-      - cbn.
-        etransitivity; [etransitivity|].
-        3 : eapply escapeSplitTm, etaNfRed.
-        1: symmetry; eapply escapeSplitTm, etaNfRed.
-        rewrite <- (@wk1_eta Γ F G).
-        unshelve eapply escapeSplitTm, Rtt'ext; tea.
-        now eapply var0.
-    + intros ????? Rab.
-      cbn zeta.
-      etransitivity; [symmetry | etransitivity].
-      - destruct Πt as [[nft []]].
-        eapply redSubstLeftTmEq.
-        1: now unshelve eapply lrefl, irrLR, eqApp.
-        eapply redtm_app.
-        1: now rewrite wk_prod; eapply redtm_wk.
-        now escape.
-      - unshelve eapply irrLR, Rtt'ext; [shelve|tea|].
-        eapply Wpack_return', Rab.
-      - destruct Πt' as [[nft' []]].
-        eapply redSubstLeftTmEq.
-        cbn delta iota.
-        1:{ unshelve eapply lrefl, irrLRConv, eqApp.
-          + shelve.
-          + tea.
-          + now eapply urefl.
-          + now unshelve eapply eG, PER_Symmetric,
-            Wpack_return', Rab. }
-        eapply redtm_conv.
-        * eapply redtm_app.
-          2: now escape.
-          erewrite wk_prod.
-          eapply redtm_wk; tea.
-        * now unshelve eapply escapeSplitTy, eG, PER_Symmetric,
-            Wpack_return', Rab.
-  Qed. *)
 
   End Eta.
 
   End Strong.
-
 Lemma RedΠdom  {Γ F F' G G' l} {wfΓ:[|-Γ]}
     (RΠFG : [Γ ||-S< l > tProd F G ≅ tProd F' G']) :
     [Γ ||-S< l > F ≅ F'].
 Proof.
   rewrite <- (wk_id_ren_on Γ), <- (wk_id_ren_on Γ F).
-  now eapply (normRedΠ RΠFG).(ParamRedTy.polyRed).(PolyRed.shpRed).
+  now eapply (normRedΠ RΠFG).(ParamRedTy.polyRed).(Helper.PolyRed.shpRed).
 Qed.
-
   Section Weak.
 
-  Section Early.
-
-  Context {Γ F F' G G' l} {wfΓ:[|-Γ]}
-    {RF : [Γ ||-< l > F ≅ F']}
-    (eGG' : LRExt RF G G').
-
-  Lemma LRExtProd : [Γ ||-< l > tProd F G ≅ tProd F' G'].
+  Lemma SProdPolyRed `(RΠFG : [Γ ||-S< l> tProd F G ≅ tProd F' G']) :
+    PolyRed Γ l F F' G G'.
   Proof.
-    eapply (Split_bind_return RF).
-    intros Δ wfΔ ρ oRF.
-    rewrite <-! wk_prod.
-    unshelve eapply LambdaPiRed; tea.
-    + now eapply RF.
-    + intros Ξ wfΞ ρΞ a b Rab.
-      rewrite ! wk_decl,
-        ! wk_comp_ren_on, ! wk_up_wk_comp.
-      unshelve eapply eGG'; tea.
-      eapply irrLREq, Rab.
+    assert (wfΓ : [|-Γ]) by now escape; gtyping.
+    pose proof (pΠ := (normRedΠ RΠFG).(ParamRedTy.polyRed)).
+    Search PolyRed.PolyRed.
+    cbn in pΠ.
+    destruct pΠ as [RF eG].
+    opector.
+    - rewrite <- (wk_id_ren_on Γ), <- (wk_id_ren_on Γ F).
+      now eapply WAd_return, RF.
+    - intros.
+      eapply (dSplit_bind Rab).
+      intros Ξ wfΞ ρΞ ow oRab.
+      eapply WAdrefold.
+      erewrite ! subst_ren_wk_up, ! wk_comp_ren_on, ! wk_up_wk_comp.
+      unshelve eapply eG, SirrLREq, Rab; tea.
       now rewrite wk_comp_ren_on.
   Qed.
 
-  Let RΠFG := LRExtProd.
+  Lemma ProdPolyRed `(RΠFG : [Γ ||-< l> tProd F G ≅ tProd F' G']) :
+    PolyRed Γ l F F' G G'.
+  Proof.
+    opector.
+    - eapply (Split_bind RΠFG).
+      intros ??? oRΠFG.
+      eapply WAdrefold.
+      eapply SProdPolyRed.
+      erewrite ! wk_prod.
+      now eapply RΠFG.
+    - intros ??????.
+      unshelve eapply (Split_wk_bind RΠFG); tea.
+      intros ??? oRΠFG.
+      eapply WAdrefold.
+      erewrite ! subst_ren_wk_up, ! wk_comp_ren_on, ! wk_up_wk_comp.
+      unshelve eapply PolyRedNow, irrLR, wkLR, Rab.
+      1: shelve.
+      2: tea.
+      rewrite wk_comp_ren_on.
+      eapply SProdPolyRed.
+      rewrite ! wk_prod.
+      now eapply RΠFG.
+  Qed.
+
+  Lemma PolyRedProd `(pGG' : PolyRed Γ l F F' G G') :
+    [Γ ||-< l > tProd F G ≅ tProd F' G'].
+  Proof.
+    destruct pGG' as [RFF' eGG'] eqn: pGG'def.
+    eapply (Split_bind_return RFF').
+    intros Δ wfΔ ρ oRF.
+    rewrite <-! wk_prod.
+    unshelve eapply LambdaPiRed; tea.
+    + now eapply RFF'.
+    + now eapply wkPolyRed, pGG'.
+  Qed.
+
+  Section Early.
+
+  Context `(pGG' : PolyRed Γ l F F' G G').
+  Let wfΓ := wfc_PolyRed pGG'.
+
+  Let RF := pGG'.(shpRed).
+
+  Let RΠFG := PolyRedProd pGG'.
 
   Section Cong.
 
-  Context `(ett' : LRExtTm _ eGG' t t').
+  Context `(ptt' : PolyRedTm pGG' t t').
 
   Lemma lamCongRed :
     [Γ ||-<l> tLambda F t ≅ tLambda F' t' : tProd F G | RΠFG ].
   Proof.
-    eapply (Split_bind_return RF).
-    intros ??? oRf oRΠFG.
+    eapply (Split_bind_return pGG'.(shpRed)).
+    intros ??? oRFF' oRΠFG.
     rewrite <-! wk_lam.
-    unshelve eapply SirrLREq, SlamCongRed.
-    + exact G⟨wk_up F ρ⟩.
-    + exact G'⟨wk_up F' ρ⟩.
-    + tea.
-    + now eapply RF.
-    + now unshelve eapply irrLRExt, wkLRExt, eGG'.
+    unshelve eapply SirrLREq, SlamCongRed, wkPolyRedTm, ptt'; tea.
+    + now eapply pGG'.(shpRed).
     + now rewrite <- wk_prod.
-    + now unshelve eapply irrLRExtTm, wkLRExtTm, ett'.
   Qed.
 
 
-  Let eGG'now : forall `(Rab : [Γ ||-< l > a ≅ b : F | RF]),
-      [Γ ||-< l > G[a..] ≅ G'[b..]].
-  Proof.
-    intros ???.
-    now eapply LRExtnow, Rab.
-  Defined.
+  Let pGG'now `(Rab : [Γ ||-< l > a ≅ b : F | pGG'.(shpRed)]) :
+      [Γ ||-< l > G[a..] ≅ G'[b..]] := PolyRedNow _ Rab.
 
-  Let ett'now : forall `(Rab : [Γ ||-< l > a ≅ b : F | RF]),
-      [Γ ||-< l > t[a..] ≅ t'[b..] : _ | eGG'now Rab].
-  Proof.
-    intros.
-    eapply LRExtTmnow, ett'.
-  Qed.
+  Let ptt'now `(Rab : [Γ ||-< l > a ≅ b : F | pGG'.(shpRed)]) :
+      [Γ ||-< l > t[a..] ≅ t'[b..] : _ | pGG'now Rab] := PolyRedTmNow _ ptt' Rab.
 
-  Let Rtt' : [Γ,,F ||-< l > t ≅ t' : G | LRExtRed _ wfΓ eGG' ].
-  Proof.
-    now eapply LRExtTmRed.
-  Qed.
+  Let Rtt' : [Γ,,F ||-< l > t ≅ t' : G | PolyRedRed pGG' ] := PolyRedTmRed _ ptt'.
 
-
-(*   Lemma betaRed' : LRExtTm _ eGG' (eta_expand' Γ F (tLambda F t)) t'.
-  Proof.
-    intros ??????.
-    rewrite eta_expand'_one_subst, <- wk_lam.
-    eapply redSubstLeftTmEq.
-    eapply ett'.
-    eapply redtm_beta; escape; tea.
-    gtyping.
-    refine (ty_wk (wk_up F ρ) _ EscLRtt').
-    rewrite <- wk_decl.
-    eapply wfc_cons. tea.
-    eapply wft_wk; tea.
-  Qed. *)
-
-
-  Lemma betaRed `(Rab : [Γ ||-< l > a ≅ b : F | RF]) :
-    [Γ ||-< l > tApp (tLambda F t) a ≅ t[a..] : term_decl G[a..] | eGG'now Rab].
+  Lemma betaRed `(Rab : [Γ ||-< l > a ≅ b : F | pGG'.(shpRed)]) :
+    [Γ ||-< l > tApp (tLambda F t) a ≅ t[a..] : term_decl G[a..] | pGG'now Rab].
   Proof.
     eapply redSubstLeftTmEq.
     2: eapply redtm_beta; escape; tea.
-    eapply lrefl, ett'now.
+    eapply lrefl, ptt'now.
   Qed.
 
   End Cong.
 
 
-  Lemma etaeqRed `(ett' : LRExtTm _ eGG' (eta_expand' Γ F t) (eta_expand' Γ F t'))
+  Lemma etaeqRed `(ett' : PolyRedTm pGG' (eta_expand' Γ F t) (eta_expand' Γ F t'))
     (Rt : [Γ ||-< l > t : _ | RΠFG])
     (Rt' : [Γ ||-< l > t' : _ | RΠFG]) :
     [Γ ||-< l > t ≅ t' : _ | RΠFG].
@@ -676,19 +712,18 @@ Qed.
     - exact F'⟨ρΞ ∘w ρ⟩.
     - exact G⟨wk_up F (ρΞ ∘w ρ)⟩.
     - exact G'⟨wk_up F' (ρΞ ∘w ρ)⟩.
-    - tea.
     - eapply RedΠdom.
       erewrite ! wk_prod.
       now eapply RΠFG, oRΠ.
       Unshelve. tea.
-    - now unshelve eapply irrLRExt, wkLRExt, eGG'. Unshelve.
+    - now eapply wkPolyRed, pGG'.
     - now rewrite wk_prod.
     - replace (tApp t⟨_⟩⟨_⟩ _)
         with (eta_expand' Γ F t)⟨wk_up F (ρΞ ∘w ρ)⟩.
       replace (tApp t'⟨_⟩⟨_⟩ _)
         with (eta_expand' Γ F' t')⟨wk_up F' (ρΞ ∘w ρ)⟩.
       2-3: now rewrite <- wk_app, <- wk_up_wk1.
-      now unshelve eapply irrLRExtTm, wkLRExtTm, ett'.
+      now eapply wkPolyRedTm.
     - unshelve eapply SirrLREq, Rt, overtree_PSh; tea.
       now rewrite wk_prod.
     - unshelve eapply SirrLREq, Rt'; tea.
@@ -697,26 +732,31 @@ Qed.
 
   End Early.
 
-  Context {Γ F F' G G' l} {wfΓ:[|-Γ]}
-    {RF : [Γ ||-< l > F ≅ F']}
-    (eGG' : LRExt RF G G').
+  Context `{wfΓ:[|-Γ]} `(pGG' : PolyRed Γ l F F' G G').
 
 
-  Lemma etaRed {t t'}
-    (ett' : LRExtTm _ eGG' (eta_expand' Γ F t) (eta_expand' Γ F' t'))
-    (Rt : [Γ ||-< l > t : _ | LRExtProd eGG' ]) :
-    [Γ ||-< l > tLambda F (eta_expand' Γ F t) ≅ t : _ | LRExtProd eGG'].
+  Lemma etaRed
+    `(ptt' : PolyRedTm pGG' (eta_expand' Γ F t) (eta_expand' Γ F' t'))
+    (Rt : [Γ ||-< l > t : _ | PolyRedProd pGG' ]) :
+    [Γ ||-< l > tLambda F (eta_expand' Γ F t) ≅ t : _ | PolyRedProd pGG'].
   Proof.
     eapply etaeqRed, Rt.
-    + intros ??????.
+    + constructor; intros ??????.
       rewrite eta_expand'_one_subst, <- wk_lam.
       etransitivity.
-      unshelve eapply irrLR, betaRed, wkLRExtTm, ett'; tea.
-      eapply lrefl in ett' as et.
-      eapply et.
-    + eapply lrefl, lamCongRed, ett'.
+      unshelve eapply irrLR, betaRed, wkPolyRedTm, ptt'; tea.
+      - now eapply irrLR.
+      - eapply lrefl in ptt' as pt.
+        eapply pt.
+    + eapply lrefl, lamCongRed, ptt'.
   Qed.
 
   End Weak.
+
+  Lemma lamRedEq `(RΠFG : [Γ ||-< l > tProd F G ≅ tProd F' G'])
+    `(ptt' : PolyRedTm (ProdPolyRed RΠFG) t t') :
+    [Γ ||-<l> tLambda F t ≅ tLambda F' t' : tProd F G | RΠFG ].
+  Proof.  eapply irrLR, lamCongRed, ptt'. Qed.
+
 
   End LambdaRed.

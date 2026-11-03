@@ -184,6 +184,37 @@ Section Ell.
       now eapply ρε.
   Qed.
 
+
+Lemma validLREllExt `(VΓ : [||-v Γ ≅ Γ'])
+  `(VP : [Γ,, ell_decl ℓ ||-v< l > P ≅ P' | validSnocℓ VΓ (ellValid (l:=l) (ℓ:=ℓ) _)])
+  `(Vσ : [VΓ | Δ ||-v σ ≅ σ' : _ ≅ _ | wfΔ]) :
+    LREllExt Δ l ℓ P[up_subst σ] P'[up_subst σ'].
+Proof.
+  intros Ξ wfΞ ρΞ u u' Ru.
+  rewrite ! subst_ren_wk, ! to_subst_sound, ! subst_comp_on.
+  eapply VP, (irrelevanceSubstEqExt _ wfΞ); tea.
+  1,2: rewrite eq_upwk; reflexivity.
+  unshelve eapply consEllSubst, irrEll, Ru.
+  now eapply wkSubst. 
+Qed.
+Lemma validLREllExtTm `(VΓ : [||-v Γ ≅ Γ'])
+  `(VP : [Γ,, ell_decl ℓ ||-v< l > P ≅ P' | validSnocℓ VΓ (ellValid (l:=l) (ℓ:=ℓ) _)])
+  `(Vt : [Γ,, ell_decl ℓ ||-v< l > t ≅ t' : _  | _ | VP ])
+  `(Vσ : [VΓ | Δ ||-v σ ≅ σ' : _ ≅ _ | wfΔ])
+   :
+    LREllExtTm Δ l ℓ (validLREllExt VΓ VP Vσ) t[up_subst σ] t'[up_subst σ'].
+Proof.
+  intros Ξ wfΞ ρΞ u u' Ru.
+  eapply irrLREq.
+  1,2 : erewrite ! subst_ren_wk, ! to_subst_sound, ! subst_comp_on.
+  { reflexivity. }
+  unshelve eapply Vt; tea.
+  eapply (irrelevanceSubstEqExt _ wfΞ).
+  1,2: rewrite eq_upwk; reflexivity.
+  unshelve eapply consEllSubst, irrEll, Ru.
+  now eapply wkSubst.
+Qed.
+
 Section ellElimValid.
   Context {Γ Γ' l ℓ k}
     (VΓ : [||-v Γ ≅ Γ'])
@@ -222,32 +253,13 @@ Section ellElimValid.
     assert (Hsubst : forall (t u : term) σ `(ρ : Ξ' ≤ Ξ) d, t[up_subst σ]⟨wk_up d ρ⟩[u..] = t[to_subst u.. ∘s up_subst σ⟨ρ⟩]) by
       now intros; rewrite subst_ren_wk, to_subst_sound, subst_comp_on, eq_upwk.
     unshelve eapply irrLREq, EllElimRedEq; tea.
-    + intros Ξ ρΞ wfΞ u u' Ru.
-      rewrite ! Hsubst.
-      unshelve eapply VP; tea. unshelve eapply consEllSubst, irrEll, Ru.
-      now eapply wkSubst.
+    + now eapply validLREllExt.
     + now unshelve eapply irrEll, Vt.
     + symmetry; eapply subst_ren_subst_up.
-    + intros Ξ ρΞ wfΞ u u' Ru.
-      eapply irrLREq; [shelve|].
-      rewrite ! Hsubst.
-      unshelve eapply Vht; tea.
-      unshelve eapply consEllSubst, irrEll, Ru.
-      now eapply wkSubst.
-      Unshelve. fold ℓt. rewrite subst_ren_subst_up. f_equal.
-      rewrite up_subst_comp.
-      now unshelve erewrite <- subst_comp_on, <- up_subst_wk_up_wk1, wk_subst_comp_on,
-        wk_up_subst, wk1_tail, tail_scons, up_subst_id, <- subst_id_on, subst_ren_wk, eq_upwk.
-    + intros Ξ ρΞ wfΞ u u' Ru.
-      eapply irrLREq; [shelve|].
-      rewrite ! Hsubst.
-      unshelve eapply Vhf; tea.
-      unshelve eapply consEllSubst, irrEll, Ru.
-      now eapply wkSubst.
-      Unshelve. fold ℓf. rewrite subst_ren_subst_up. f_equal.
-      rewrite up_subst_comp.
-      now unshelve erewrite <- subst_comp_on, <- up_subst_wk_up_wk1, wk_subst_comp_on,
-        wk_up_subst, wk1_tail, tail_scons, up_subst_id, <- subst_id_on, subst_ren_wk, eq_upwk.
+    + unshelve eapply irrLREllExtEqTm, validLREllExtTm, Vht; tea.
+      now erewrite subst_ren_subst_up, <- up_subst_wk_up_wk1.
+    + unshelve eapply irrLREllExtEqTm, validLREllExtTm, Vhf; tea.
+      now erewrite subst_ren_subst_up, <- up_subst_wk_up_wk1.
     + now unshelve eapply Vb.
     + erewrite <- subst_nat_to_term, subst_eval, subst_app.
       unshelve eapply Vtkb.
@@ -690,178 +702,6 @@ Section Xi.
   Lemma shift_to_subst1 {Γ : context} {A : decl} {B a : term} : B⟨@wk1 Γ A⟩[to_subst (a..)] = B.
   Proof. now rewrite <- to_subst_sound, shift_subst1. Qed.
 
-  Lemma dEval'NodeValid {Γ Γ' l n f dt df} (VΓ : [||-v Γ ≅ Γ']) :
-    [Γ ||-v< l > f :_ | VΓ | NtoBValid _] ->
-    [Γ ||-v< l > n :_ | VΓ | natValid _] ->
-    [Γ ||-v< l > dt :_ | VΓ | treeValid _] ->
-    [Γ ||-v< l > df :_ | VΓ | treeValid _] ->
-    [Γ ||-v< l > dEval' Γ (tNode n dt df) f ≅ tBoolElim tNat (dEval' Γ dt f) (dEval' Γ df f) (tApp f n) : _ | VΓ | natValid _].
-  Proof.
-    intros Vf Vn Vdt Vdf.
-    assert (VΓN : [||-v Γ,, tNat ≅ _]) by now unshelve eapply validSnoc, natValid.
-    assert (VΓNT : [||-v Γ,, tNat,, tTree ≅ _]) by (unshelve eapply validSnoc, treeValid; [|tea..]).
-    assert (VΓNTT : [||-v Γ,, tNat,, tTree,, tTree ≅ _]) by (unshelve eapply validSnoc, treeValid; [|tea..]).
-    assert (VΓNTTN : [||-v Γ,, tNat,, tTree,, tTree,, tNat ≅ _])
-      by (unshelve eapply validSnoc, natValid; [|tea..]).
-    assert (VΓNTTNN : [||-v Γ,, tNat,, tTree,, tTree,, tNat,, tNat ≅ _])
-      by (unshelve eapply validSnoc, natValid; [|tea..]).
-    assert (VΓNTTNNB : [||-v Γ,, tNat,, tTree,, tTree,, tNat,, tNat,, tBool ≅ _])
-      by (unshelve eapply validSnoc, boolValid; [|tea..]).
-    assert (VΓT : [||-v Γ,, tTree ≅ _]) by (unshelve eapply validSnoc, treeValid; [|tea..]).
-    assert (VΓTT : [||-v Γ,, tTree,, tTree ≅ _]) by (unshelve eapply validSnoc, treeValid; [|tea..]).
-    assert (VΓTTN : [||-v Γ,, tTree,, tTree,, tNat ≅ _])
-      by (unshelve eapply validSnoc, natValid; [|tea..]).
-    assert (VΓTTNN : [||-v Γ,, tTree,, tTree,, tNat,, tNat ≅ _])
-      by (unshelve eapply validSnoc, natValid; [|tea..]).
-    assert (VΓTTNNB : [||-v Γ,, tTree,, tTree,, tNat,, tNat,, tBool ≅ _])
-      by (unshelve eapply validSnoc, boolValid; [|tea..]).
-    assert (VΓTN : [||-v Γ,, tTree,, tNat ≅ _])
-      by (unshelve eapply validSnoc, natValid; [|tea..]).
-    assert (VΓTNN : [||-v Γ,, tTree,, tNat,, tNat ≅ _])
-      by (unshelve eapply validSnoc, natValid; [|tea..]).
-    assert (VΓTNNB : [||-v Γ,, tTree,, tNat,, tNat,, tBool ≅ _])
-      by (unshelve eapply validSnoc, boolValid; [|tea..]).
-    assert (VΓNN : [||-v Γ,, tNat,, tNat ≅ _])
-      by (unshelve eapply validSnoc, natValid; [|tea..]).
-    assert (VΓNNB : [||-v Γ,, tNat,, tNat,, tBool ≅ _])
-      by (unshelve eapply validSnoc, boolValid; [|tea..]).
-    assert (Vfn : [Γ ||-v< l > tApp f n ≅ tApp f n : _ | VΓ | boolValid _]).
-    { now eapply simple_app'Valid. }
-    etransitivity.
-    + unfold dEval'.
-      unshelve eapply irrValidTmRfl, treeElimNodeValid, dEvalNode'Valid, Vf; tea.
-      - reflexivity.
-      - eapply idtermValid'.
-    + unfold dEvalNode' at 1.
-      etransitivity.
-      unshelve eapply simple_app'Valid, treeElimValid, dEvalNode'Valid, Vf.
-      1,3,4: shelve.
-      { eapply simpleArr'Valid; eapply natValid. }
-      { tea. }
-      2: eapply idtermValid'.
-      etransitivity.
-      unshelve eapply simple_app'Valid, treeElimValid, dEvalNode'Valid, Vf.
-      1,3,4: shelve.
-      { eapply simpleArr'Valid, simpleArr'Valid; eapply natValid. }
-      { tea. }
-      2: eapply idtermValid'.
-      etransitivity.
-      unshelve eapply simple_app'Valid, Vdf.
-      1:shelve.
-      { eapply simpleArr'Valid, simpleArr'Valid, simpleArr'Valid;
-        first [eapply natValid|eapply treeValid]. }
-      etransitivity.
-      unshelve eapply simple_app'Valid, Vdt.
-      1:shelve.
-      { eapply simpleArr'Valid, simpleArr'Valid, simpleArr'Valid, simpleArr'Valid;
-        first [eapply natValid|eapply treeValid]. }
-      eapply simpleBetaValid; tea.
-      repeat change (arr' ?Γ ?C ?D)⟨?ρ⟩ with (arr' (Γ,,tNat) C⟨ρ⟩ D⟨ρ⟩).
-      repeat change tTree⟨_⟩ with tTree.
-      repeat change tNat[_] with tNat.
-      repeat change tNat⟨_⟩ with tNat.
-      eapply lamValid', lamValid', lamValid', lamValid'.
-      unshelve eapply irrValidTmRfl, boolElimCongValid, (Var.var0Valid' (A:=tNat)).
-      { tea. }
-      { eapply natValid. }
-      { unshelve eapply simple_app'Valid, Var.varnValid.
-        1,2: shelve.
-        + eapply natValid.
-        + eapply simpleArr'Valid, boolValid.
-          eapply natValid.
-        + rewrite ! wk_comp_ren_on.
-          unshelve eapply irrValidTmRfl, wkValidTm, Vf; tea.
-          reflexivity.
-        + do 4 eapply in_there' with (A:=tNat); constructor. }
-      { reflexivity. }
-      { eapply (Var.var1Valid' (A:=tNat)). }
-      rewrite to_subst_sound with (t:=tLambda _ _), <-! subst_lam,
-        <- subst_boolElim, <- subst_app.
-      rewrite <- (subst_up_wk1 (Δ := Γ,, tTree,, tTree,, tNat)),
-        <- (subst_up_wk1 (Δ := Γ,, tTree,, tTree)),
-        <- (subst_up_wk1 (Δ := Γ,, tTree)),
-        <- (subst_up_wk1 (Δ := Γ)),
-        shift_to_subst1.
-      change tNat[_] with tNat; change tTree[_] with tTree;
-        change (tRel 1)[_] with (tRel 1); change (tRel 0)[_] with (tRel 0).
-      match goal with |- context C[f⟨?ρ1⟩⟨?ρ2⟩⟨?ρ3⟩⟨?ρ4⟩] =>
-        replace (tRel 4)[_] with n⟨ρ1⟩⟨ρ2⟩⟨ρ3⟩⟨ρ4⟩ by now rewrite ! wk1_ren_on end.
-      rewrite ! wk_app.
-      eapply simpleBetaValid; tea.
-      repeat change (arr' ?Γ ?C ?D)⟨?ρ⟩ with (arr' (Γ,,tNat) C⟨ρ⟩ D⟨ρ⟩).
-      repeat change tTree⟨_⟩ with tTree.
-      repeat change tNat[_] with tNat.
-      repeat change tNat⟨_⟩ with tNat.
-      eapply lamValid', lamValid', lamValid'.
-      unshelve eapply irrValidTmRfl, boolElimCongValid, (Var.var0Valid' (A:=tNat)).
-      { tea. }
-      { eapply natValid. }
-      { rewrite ! wk_comp_ren_on.
-        unshelve eapply irrValidTmRfl, wkValidTm, Vfn; tea.
-        reflexivity. }
-      { reflexivity. }
-      { eapply (Var.var1Valid' (A:=tNat)). }
-      rewrite to_subst_sound with (t:=tLambda _ _), <-! subst_lam, <- subst_boolElim.
-      rewrite <- (subst_up_wk1 (Δ := Γ,, tTree,, tNat)),
-        <- (subst_up_wk1 (Δ := Γ,, tTree)),
-        <- (subst_up_wk1 (Δ := Γ)),
-        shift_to_subst1.
-      change tNat[_] with tNat; change tTree[_] with tTree;
-        change (tRel 1)[_] with (tRel 1); change (tRel 0)[_] with (tRel 0).
-      eapply simpleBetaValid; tea.
-      repeat change (arr' ?Γ ?C ?D)⟨?ρ⟩ with (arr' (Γ,,tNat) C⟨ρ⟩ D⟨ρ⟩).
-      repeat change tTree⟨_⟩ with tTree.
-      repeat change tNat[_] with tNat.
-      repeat change tNat⟨_⟩ with tNat.
-      eapply lamValid', lamValid'.
-      unshelve eapply irrValidTmRfl, boolElimCongValid, (Var.var0Valid' (A:=tNat)).
-      { tea. }
-      { eapply natValid. }
-      { rewrite ! wk_comp_ren_on.
-        unshelve eapply irrValidTmRfl, wkValidTm, Vfn; tea.
-        reflexivity. }
-      { reflexivity. }
-      { eapply (Var.var1Valid' (A:=tNat)). }
-      rewrite to_subst_sound with (t:=tLambda _ _), <-! subst_lam, <- subst_boolElim.
-      rewrite <- (subst_up_wk1 (Δ := Γ,, tNat)),
-        <- (subst_up_wk1 (Δ := Γ)),
-        shift_to_subst1.
-      change tNat[_] with tNat; change tTree[_] with tTree;
-        change (tRel 1)[_] with (tRel 1); change (tRel 0)[_] with (tRel 0).
-      eapply simpleBetaValid.
-      2:{ change tNat with tNat[dt..].
-        unshelve eapply (treeElimCongValid _ (P:=tNat)), dEvalNode'Valid; tea.
-        eapply idtermValid'. }
-      repeat change (arr' ?Γ ?C ?D)⟨?ρ⟩ with (arr' (Γ,,tNat) C⟨ρ⟩ D⟨ρ⟩).
-      repeat change tNat⟨_⟩ with tNat.
-      eapply lamValid'.
-      unshelve eapply irrValidTmRfl, boolElimCongValid, (Var.var0Valid' (A:=tNat)).
-      { tea. }
-      { eapply natValid. }
-      { rewrite ! wk_comp_ren_on.
-        unshelve eapply irrValidTmRfl, wkValidTm, Vfn; tea.
-        reflexivity. }
-      { reflexivity. }
-      { eapply (Var.var1Valid' (A:=tNat)). }
-      rewrite to_subst_sound with (t:=tLambda _ _), <-! subst_lam, <- subst_boolElim.
-      rewrite <- (subst_up_wk1 (Δ := Γ)),
-        shift_to_subst1.
-      change tNat[_] with tNat; change tTree[_] with tTree;
-        change (tRel 0)[_] with (tRel 0).
-      replace (tRel 1)[_] with (dEval' Γ dt f)⟨@wk1 Γ tNat⟩ by now rewrite wk1_ren_on.
-      change (tTreeElim _ _ _ _) with (dEval' Γ df f).
-      eapply eq_rect.
-      eapply simpleBetaValid, dEval'Valid; tea.
-      2: now rewrite to_subst_sound, <- subst_boolElim, ! shift_to_subst1.
-      unshelve eapply irrValidTmRfl, boolElimCongValid, (Var.var0Valid' (A:=tNat)); tea.
-      { eapply natValid. }
-      { unshelve eapply irrValidTmRfl, wkValidTm, Vfn; tea.
-        reflexivity. }
-      { reflexivity. }
-      { unshelve eapply irrValidTmRfl, wkValidTm, dEval'Valid; tea.
-        reflexivity. }
-  Qed.
-
 
   Lemma dEval'XiValid {Γ Γ' l m n ℓ k i b} (VΓ : [||-v Γ ≅ Γ'])
     (Vℓ := ellValid (l:=l) VΓ) (VΓℓ := validSnocℓ VΓ Vℓ) (ℓb := cons_ell ℓ k b):
@@ -880,12 +720,12 @@ Section Xi.
         [(tBox ℓ (tEval ℓb (tRel 0)))..] : _ | VΓ | treeValid _]).
     { clear dependent b; intros b ℓb.
       unshelve eapply xiValid, irrValidTmRfl, substEllSTm, wkValidTm, nSuccValid, Vm.
-        2: shelve.
-        * eapply VΓℓb.
-        * eapply ellValid.
-        * eapply boxEvalValid, var0EllValid'.
-          eapply Fwk_Fstep, Fwk_id.
-        * reflexivity. }
+      2: shelve.
+      * eapply VΓℓb.
+      * eapply ellValid.
+      * eapply boxEvalValid, var0EllValid'.
+        eapply Fwk_Fstep, Fwk_id.
+      * reflexivity. }
     etransitivity; [|etransitivity]; [..|etransitivity].
     + eapply dEval'Valid, Vn.
       eapply xiNodeValid; tea.

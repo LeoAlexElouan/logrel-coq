@@ -100,6 +100,17 @@ Proof.
   now eapply wkLRTy, RGu.
 Qed.
 
+Generalizable All Variables.
+Lemma appcongTerm'
+  `(RΠ : [Γ ||-<l> tProd F G ≅ tProd F' G'])
+  `{RF : [Γ ||-<l> F ≅ F']}
+  `(Rtt' : [Γ ||-<l> t ≅ t' : tProd F G | RΠ])
+  `(Ruu' : [Γ ||-<l> u ≅ u' : F | RF ]) :
+    [Γ ||-<l> tApp t u ≅ tApp t' u' : _ | codSubst RΠ Ruu'].
+Proof.
+  unshelve (eapply appcongTerm, Ruu'; eapply Rtt').
+Qed.
+
 End Application.
 
 

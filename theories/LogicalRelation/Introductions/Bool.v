@@ -1,7 +1,7 @@
 
 From LogRel Require Import Utils Syntax.All GenericTyping Monad LogicalRelation.
 From LogRel.LogicalRelation Require Import Properties.
-From LogRel.LogicalRelation.Introductions Require Import Universe SimpleArr Application.
+From LogRel.LogicalRelation.Introductions Require Import Universe SimpleArr Application Lambda.
 
 Set Universe Polymorphism.
 Set Printing Primitive Projection Parameters.
@@ -86,8 +86,25 @@ Qed.
 Lemma liftSubst_singleSubst_eq {t u v: term} : t[u]⇑[v..] = t[u[v..]..].
 Proof. now bsimpl. Qed.
 
+Generalizable All Variables.
 Section SBoolElimRedEq.
-  Context {Γ l P Q ht ht' hf hf'}
+  Context `(pPQ : PolyRed Γ l tBool tBool P Q).
+  Let  wfΓ : [|- Γ] := wfc_PolyRed pPQ.
+  Let NB : [Γ ||-Bool tBool ≅ tBool] := boolRedTy wfΓ.
+  Let RB := LRBool_ l NB.
+
+  Let RPQt : [Γ ||-< l > P[tTrue..] ≅ Q[tTrue..]] :=
+    PolyRedNow pPQ (irrLR _ _ _ _ (trueRed (l:=l) wfΓ)).
+  Let RPQf : [Γ ||-< l > P[tFalse..] ≅ Q[tFalse..]] :=
+    PolyRedNow pPQ (irrLR _ _ _ _ (falseRed (l:=l) wfΓ)).
+
+  Context `(Rht : [Γ ||-<l> ht ≅ ht' : _ | RPQt])
+    `(Rhf : [Γ ||-<l> hf ≅ hf' : _ | RPQf]).
+
+  Let RPQ := PolyRedRed pPQ.
+  Let pP := lrefl pPQ.
+
+(*   Context {Γ l P Q ht ht' hf hf'}
     (NN : [Γ ||-Bool tBool ≅ tBool])
     (RN := LRBool_ l NN)
     (WtP : [Γ ,, tBool |- P])
@@ -104,10 +121,10 @@ Section SBoolElimRedEq.
       [Γ ||-<l> P[n..] ≅ P[n'..]].
   Proof.
     intros; etransitivity; [|symmetry];  eapply RPQext; tea; now eapply urefl.
-  Qed.
+  Qed. *)
 
   Lemma SboolElimRedEqAux :
-    forall n n' (Rnn' : BoolPropEq Γ n n') (RP : [Γ ||-<l> P[n..] ≅ Q[n'..]]),
+    forall `(Rnn' : BoolPropEq Γ n n') (RP : [Γ ||-<l> P[n..] ≅ Q[n'..]]),
       [Γ ||-<l> tBoolElim P ht hf n ≅ tBoolElim Q ht' hf' n' : _ | RP ].
   Proof.
     intros ???.
@@ -123,7 +140,7 @@ Section SBoolElimRedEq.
       + escape; eapply redtm_boolElimFalse; tea.
         1,2: now eapply ty_conv.
     - intros RP.
-      pose proof (SneNfTermEq RN r).
+      pose proof (SneNfTermEq RB r).
       escape.
       eapply irrLR.
       eapply neNfTermEq; constructor.
@@ -139,75 +156,55 @@ Section SBoolElimRedEq.
   Qed.
 
   Lemma SboolElimRedEq :
-    (forall n n' (Rnn' : [Γ ||-S<l> n ≅ n' : _ | RN]),
-      [Γ ||-<l> tBoolElim P ht hf n ≅ tBoolElim Q ht' hf' n' : _  | RPQext _ _ Rnn' ]).
+    (forall n n' (Rnn' : [Γ ||-S<l> n ≅ n' : _ | RB]),
+      [Γ ||-<l> tBoolElim P ht hf n ≅ tBoolElim Q ht' hf' n' : _  | PolyRedNow pPQ (Wpack_return' Rnn') ]).
   Proof.
     intros ???.
     pose proof (redTmFwd' Rnn') as [].
     depelim Rnn'; eapply redSubstTmEq; cycle 1.
     + escape; eapply redtm_boolelim; tea; gen_typing.
     + escape; eapply redtm_boolelim; tea; gen_typing.
-    + unshelve eapply irrLRConv, SboolElimRedEqAux, prop;
-        first [eapply RPQext| eapply RPext]; tea; now symmetry.
+    + unshelve eapply irrLRConv, SboolElimRedEqAux, prop.
+      - eapply (PolyRedNow pPQ), Wpack_return'; tea.
+      - eapply (PolyRedNow pP), Wpack_return'; now symmetry.
   Qed.
 
 End SBoolElimRedEq.
 
 Section BoolElimRedEq.
-  Context {Γ l P Q}
-    (wfΓ : [|- Γ])
-    (WtP : [Γ ,, tBool |- P])
-    (WtQ : [Γ ,, tBool |- Q])
-    (eqPQ : [Γ,, tBool |- P ≅ Q])
-    (RPQext : forall Δ (wfΔ : [|-Δ]) (ρ : Δ ≤ Γ) n n' (Rn : [Δ ||-<l> n ≅ n' : _ | boolRed (l:=l) wfΔ ]),
-      [Δ ||-<l> P⟨wk_up tBool ρ⟩[n..] ≅ Q⟨wk_up tBool ρ⟩[n'..]]).
+  Context `(pPQ : PolyRed Γ l tBool tBool P Q).
+  Let  wfΓ : [|- Γ] := wfc_PolyRed pPQ.
 
+  Let RPQt : [Γ ||-< l > P[tTrue..] ≅ Q[tTrue..]] :=
+    PolyRedNow pPQ (irrLR _ _ _ _ (trueRed (l:=l) wfΓ)).
+  Let RPQf : [Γ ||-< l > P[tFalse..] ≅ Q[tFalse..]] :=
+    PolyRedNow pPQ (irrLR _ _ _ _ (falseRed (l:=l) wfΓ)).
 
-  Let RPQextnow : forall n n',
-    [Γ ||-<l> n ≅ n' : _ | boolRed (Γ := Γ) (l:=l) wfΓ] -> [Γ ||-<l> P[n..] ≅ Q[n'..]].
-  Proof.
-    intros n n' Rnn'.
-    epose (RPQ := RPQext Γ wfΓ wk_id n n' Rnn').
-    replace P with P⟨wk_id (Γ:=Γ,,tBool)⟩ by eapply wk_id_ren_on.
-    now replace Q with Q⟨wk_id (Γ:=Γ,,tBool)⟩ by eapply wk_id_ren_on.
-  Qed.
+  Context `(Rht : [Γ ||-<l> ht ≅ ht' : _ | RPQt])
+    `(Rhf : [Γ ||-<l> hf ≅ hf' : _ | RPQf]).
 
-  Context {ht ht' hf hf'}
-    (RPQt := RPQextnow _ _ (trueRed wfΓ))
-    (RPQf := RPQextnow _ _ (falseRed wfΓ))
-    (Rht : [Γ ||-<l> ht ≅ ht' : _ | RPQt])
-    (Rhf : [Γ ||-<l> hf ≅ hf' : _ | RPQf]).
+  Let RPQ := PolyRedRed pPQ.
+  Let pP := lrefl pPQ.
 
-  Let RPext : forall Δ (wfΔ : [|-Δ]) (ρ : Δ ≤ Γ) n n' (Rn : [Δ ||-<l> n ≅ n' : _ | boolRed (l:=l) wfΔ]),
-      [Δ ||-<l> P⟨wk_up tBool ρ⟩[n..] ≅ P⟨wk_up tBool ρ⟩[n'..]].
-  Proof.
-    intros; etransitivity; [|symmetry];  eapply RPQext; tea; now eapply urefl.
-  Qed.
+  Let pPQnow `(Rdd' : [Γ ||-< l > d ≅ d' : _ | boolRed (l:=l) wfΓ]) :
+    [Γ ||-< l > P[d..] ≅ Q[d'..]] :=
+    PolyRedNow pPQ (irrLR _ _ _ _ Rdd').
 
-
-  Lemma boolElimRedEq n n' (Rnn' : [Γ ||-<l> n ≅ n' : _ | boolRed wfΓ]):
-      [Γ ||-<l> tBoolElim P ht hf n ≅ tBoolElim Q ht' hf' n' : _ | RPQextnow _ _ Rnn' ].
+  Lemma boolElimRedEq `(Rnn' : [Γ ||-<l> n ≅ n' : _ | boolRed wfΓ]):
+      [Γ ||-<l> tBoolElim P ht hf n ≅ tBoolElim Q ht' hf' n' : _ | pPQnow Rnn' ].
   Proof.
     eapply (dSplit_bind Rnn').
     intros Δ wfΔ ρ oRN oRnn'.
-    eapply Wpackrefold.
-    eassert [|-Δ,,tBool] as wfΔB by (eapply wfc_cons; gtyping).
+    unshelve eapply Wpackrefold; tea.
     rewrite <- 2wk_boolElim.
-    eapply irrLREq, SboolElimRedEq; refold.
-    1: symmetry; eapply subst_ren_wk_up.
-    Unshelve.
-    + now eapply wft_wk.
-    + now eapply wft_wk.
-    + now eapply convty_wk.
-    + unshelve eapply irrLREq, wkLRTm, Rht; tea.
-      exact (subst_ren_wk_up _).
-    + unshelve eapply irrLREq, wkLRTm, Rhf; tea.
-      exact (subst_ren_wk_up _).
-    + easy.
-    + now eapply boolRedTy.
-    + clear dependent n; clear n'; intros n n' Rnn'.
-      eapply (RPQext _ wfΔ), Wpack_return, SirrLR, Rnn'.
-    + now unshelve now eapply SirrLREq, Rnn'.
+    unshelve eapply irrLREq, SboolElimRedEq.
+    + eapply (wkPolyRed _ wfΔ pPQ).
+    + now unshelve eapply SirrLR, Rnn'.
+    + now rewrite <- subst_ren_wk_up.
+    + unshelve eapply irrLREq, wkLR, Rht; tea.
+      now erewrite subst_ren_wk_up.
+    + unshelve eapply irrLREq, wkLR, Rhf; tea.
+      now erewrite subst_ren_wk_up.
   Qed.
 
 End BoolElimRedEq.

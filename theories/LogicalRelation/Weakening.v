@@ -395,7 +395,7 @@ Proof.
 Qed.
 
 Lemma Wpack_return' `{GenericTypingProperties}
-  {Γ} {l A B t u} {RAB : [Γ ||-S< l > A ≅ B]}  {RAB' : [Γ ||-< l > A ≅ B]}
+  {Γ} {l A B B' t u} {RAB : [Γ ||-S< l > A ≅ B]}  {RAB' : [Γ ||-< l > A ≅ B']}
   (Rtu : [Γ ||-S< l > t ≅ u : A | RAB] ) : [Γ ||-< l > t ≅ u : A |  RAB'].
 Proof.
   eapply Split_return.
@@ -409,7 +409,7 @@ Lemma Wpack_return `{GenericTypingProperties}
   (Rtu : [Γ ||-S< l > t ≅ u : A | RAB] ) : [Γ ||-< l > t ≅ u : A | WAd_return RAB].
 Proof.
   unshelve eapply irrLR, Wpack_return', Rtu.
-  now eapply WAd_return.
+  2: now eapply WAd_return.
 Qed.
 
 

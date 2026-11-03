@@ -1084,7 +1084,9 @@ Section Fundamental.
   Proof.
     intros Ft.
     econstructor.
-    eapply evalValid, Ft.
+    eapply evalValid, irrValidEllTmRfl, Ft; tea.
+    Unshelve.
+    eapply Ft.
   Qed.
 
   Lemma FundTmEqEval (Γ : context) (t t' : term) (ℓ : ell) :
@@ -1093,7 +1095,9 @@ Section Fundamental.
   Proof.
     intros Ft.
     econstructor.
-    eapply evalValid, Ft.
+    eapply evalValid, irrValidEllTmRfl, Ft.
+    Unshelve.
+    eapply Ft.
   Qed.
 
   Lemma FundTmEqEvalRel (Γ : context) (v n : nat) (b : bool) (ℓ : ell) :
@@ -1374,7 +1378,7 @@ Section Fundamental.
   + intros; now eapply FundTmId.
   + intros; now eapply FundTmRefl.
   + intros; now eapply FundTmIdElim.
-  + intros; now eapply FundTmXi.
+  + intros; now eapply FundTmXi. Print Assumptions FundTmXi.
   + admit.
   + intros; now eapply FundTmEval.
   + intros; now eapply FundTmBox.

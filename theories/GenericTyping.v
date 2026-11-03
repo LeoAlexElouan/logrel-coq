@@ -1311,10 +1311,8 @@ Section GenericConsequences.
     eapply convty_wk; gen_typing.
   Qed.
 
-  Lemma ty_simple_app {Γ A B f a} :
-    [Γ |- A] ->
-    [Γ |- B] ->
-    [Γ |- f : arr' Γ A B] ->
+  Lemma ty_simple_app {Γ} {A B f a : term} :
+    [Γ |- f : term_decl (arr' Γ A B)] ->
     [Γ |- a : A] ->
     [Γ |- tApp f a : B].
   Proof.
@@ -1418,8 +1416,8 @@ Section GenericConsequences.
 
   Lemma ty_comp {Γ A B C f g} :
     [Γ |- A] ->
-    [Γ |- B] ->
-    [Γ |- C] ->
+(*     [Γ |- B] -> *)
+(*     [Γ |- C] -> *)
     [Γ |- g : arr' Γ A B] ->
     [Γ |- f : arr' Γ B C] ->
     [Γ |- comp' Γ A f g : arr' Γ A C].
@@ -1428,14 +1426,14 @@ Section GenericConsequences.
     eapply ty_lam ; tea.
     assert [|- Γ,, A] by gen_typing.
     eapply ty_simple_app.
-    - unshelve eapply (wft_wk (@wk1 Γ A) _ tyB) ; tea.
-    - now eapply wft_wk.
-    - rewrite wk_arr', wk_decl.
+(*     - unshelve eapply (wft_wk (@wk1 Γ A) _ tyB) ; tea.
+    - now eapply wft_wk. *)
+    - erewrite wk_arr', wk_decl.
       now eapply ty_wk.
     - eapply ty_simple_app.
-      + unshelve eapply (wft_wk (@wk1 Γ A) _ tyA) ; tea.
-      + now eapply wft_wk.
-      + rewrite wk_arr', wk_decl.
+(*       + unshelve eapply (wft_wk (@wk1 Γ A) _ tyA) ; tea.
+      + now eapply wft_wk. *)
+      + erewrite wk_arr', wk_decl.
         now eapply ty_wk.
       + now eapply ty_var0.
   Qed.
@@ -1447,21 +1445,17 @@ Section GenericConsequences.
 
   Lemma redtm_comp_beta {Γ A B C f g a} :
     [Γ |- A] ->
-    [Γ |- B] ->
-    [Γ |- C] ->
     [Γ |- f : arr' Γ A B] ->
     [Γ |- g : arr' Γ B C] ->
     [Γ |- a : A] ->
     [Γ |- tApp (comp' Γ A g f) a ⤳* tApp g (tApp f a) : C].
   Proof.
-    intros hA hB hC hf hg ha.
+    intros hA hf hg ha.
     eapply redtm_meta_conv.
     1: eapply redtm_beta; tea.
     + eapply ty_simple_app.
-      4: eapply ty_simple_app.
-      1,2,4,5: eapply wft_wk1; [gen_typing|].
-      1: exact hB. 1: exact hC. 1: exact hA. 1: tea.
-      1,2: rewrite wk_arr', wk_decl; eapply ty_wk ; tea; gen_typing.
+      2: eapply ty_simple_app.
+      1,2: erewrite wk_arr', wk_decl; eapply ty_wk1; tea.
       now eapply ty_var0.
     + now rewrite shift_subst1.
     + cbn. now rewrite 2shift_subst1.
@@ -1484,30 +1478,24 @@ Section GenericConsequences.
     eapply convtm_exp.
     - rewrite wk_comp'.
       eapply redtm_comp_beta.
-      5: erewrite wk_arr', wk_decl; eapply ty_wk; tea; gen_typing.
-      4: erewrite wk_arr', wk_decl; eapply ty_wk; tea; gen_typing.
-      1-3: now eapply wft_wk1.
+      3,2: erewrite wk_arr', wk_decl; eapply ty_wk; tea; gen_typing.
+      1: now eapply wft_wk1.
       now eapply ty_var0.
     - rewrite wk_comp'.
       eapply redtm_comp_beta.
-      5: erewrite wk_arr', wk_decl; eapply ty_wk; tea; gen_typing.
-      4: erewrite wk_arr', wk_decl; eapply ty_wk; tea; gen_typing.
-      1-3: now eapply wft_wk1.
+      3,2: erewrite wk_arr', wk_decl; eapply ty_wk; tea; gen_typing.
+      1: now eapply wft_wk1.
       now eapply ty_var0.
     - now eapply wft_wk1.
     - eapply @ty_simple_app with (A := B⟨@wk1 Γ A⟩).
-      + now eapply wft_wk1.
-      + now eapply wft_wk1.
       + erewrite wk_arr', wk_decl; eapply ty_wk; tea; gen_typing.
       + eapply @ty_simple_app with (A := A⟨@wk1 Γ A⟩);
-          [now eapply wft_wk1|now eapply wft_wk1| |now apply ty_var0].
+          [ |now apply ty_var0].
         erewrite wk_arr', wk_decl; eapply ty_wk; tea; gen_typing.
     - eapply @ty_simple_app with (A := B⟨@wk1 Γ A⟩).
-      + now eapply wft_wk1.
-      + now eapply wft_wk1.
       + erewrite wk_arr', wk_decl; eapply ty_wk; tea; gen_typing.
       + eapply @ty_simple_app with (A := A⟨@wk1 Γ A⟩);
-          [now eapply wft_wk1|now eapply wft_wk1| |now apply ty_var0].
+          [ |now apply ty_var0].
         erewrite wk_arr', wk_decl; eapply ty_wk; tea; gen_typing.
     - apply convty_wk; gen_typing.
     - assumption.
@@ -1535,16 +1523,13 @@ Section GenericConsequences.
     1: now eapply wft_wk1.
     2:{ constructor; tea.
         eapply ty_simple_app, ty_simple_app, ty_var0 ; tea.
-        3,6 : erewrite wk_arr', wk_decl.
-        3,4: now eapply ty_wk1.
-        all: now apply wft_wk1. }
+        1,2 : erewrite wk_arr', wk_decl.
+        1,2: now eapply ty_wk1. }
     3:{ constructor; tea.
         eapply ty_simple_app, ty_simple_app, ty_var0; tea.
-        3,6 : erewrite wk_arr', wk_decl.
-        3,4: now eapply ty_wk1.
-        all: now apply wft_wk1. }
+        1,2 : erewrite wk_arr', wk_decl.
+        1,2: now eapply ty_wk1. }
     1,2: eapply ty_comp.
-    4,5,9,10: tea.
     all: tea.
     eapply convtm_comp_app; cycle 4; tea.
   Qed.

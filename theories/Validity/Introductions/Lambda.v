@@ -260,40 +260,41 @@ Qed. *)
 (* Lemma eq_substren {Γ Δ} t σ (ρ : Γ ≤ Δ) : t[σ]⟨ρ⟩ = t[σ⟨ρ⟩].
 Proof. now asimpl. Qed. *)
 Generalizable All Variables.
-Lemma validLRExt {Γ Γ' F F' G G' l}
+
+Lemma validPolyRed {Γ Γ' F F' G G' l}
   {VΓ : [||-v Γ ≅ Γ']}
   (VF : [Γ ||-v<l> F ≅ F' | VΓ])
   (VΓF := validSnoc VΓ VF)
   (VG : [Γ ,, F ||-v<l> G ≅ G' | VΓF])
   `(Vσσ' : [VΓ | Δ ||-v σ ≅ σ' : Γ ≅ Γ' | wfΔ]):
-  LRExt (validTyExt VF wfΔ Vσσ') G[up_subst σ] G'[up_subst σ'].
+  PolyRed Δ l F[σ] F'[σ'] G[up_subst σ] G'[up_subst σ'].
 Proof.
-  intros Ξ wfΞ ρΞ ???.
-  replace _[a..] with G[to_subst a.. ∘s up_subst (σ⟨ρΞ⟩)].
-  replace _[b..] with G'[to_subst b.. ∘s up_subst (σ'⟨ρΞ⟩)].
-  2-3: now rewrite ! to_subst_sound, ! subst_ren_wk, ! subst_comp_on, eq_upwk.
-  unshelve eapply VG, consWkSubst, Rab; tea.
+  eapply ProdPolyRed.
+  rewrite ! subst_prod.
+  eapply validTyExt, Vσσ'.
+  now eapply PiValid.
 Qed.
 
-Lemma validLRExtTm {Γ Γ' F F' G G' l}
+
+Lemma validPolyRedTm {Γ Γ' F F' G G' l}
   {VΓ : [||-v Γ ≅ Γ']}
   (VF : [Γ ||-v<l> F ≅ F' | VΓ])
   (VΓF := validSnoc VΓ VF)
   (VG : [Γ ,, F ||-v<l> G ≅ G' | VΓF])
   `(Vtt' : [Γ ,, F ||-v<l> t ≅ t' : G | VΓF | VG])
   `(Vσσ' : [VΓ | Δ ||-v σ ≅ σ' : Γ ≅ Γ' | wfΔ]) :
-  LRExtTm _ (validLRExt _ VG Vσσ') t[up_subst σ] t'[up_subst σ'].
+  PolyRedTm (validPolyRed _ VG Vσσ') t[up_subst σ] t'[up_subst σ'].
 Proof.
+  econstructor.
   intros Ξ wfΞ ρΞ ???.
   eapply irrLREq; cycle 1.
   replace _[a..] with t[to_subst a.. ∘s up_subst (σ⟨ρΞ⟩)].
   replace _[b..] with t'[to_subst b.. ∘s up_subst (σ'⟨ρΞ⟩)].
   2-3: now rewrite ! to_subst_sound, ! subst_ren_wk, ! subst_comp_on, eq_upwk.
   unshelve eapply Vtt'; tea.
-  now eapply consWkSubst.
+  now unshelve eapply consWkSubst, irrLR, Rab.
   now rewrite ! to_subst_sound, ! subst_ren_wk, ! subst_comp_on, eq_upwk.
 Qed.
-
 
 Context {Γ Γ' F F' G G' l}
   {VΓ : [||-v Γ ≅ Γ']}
@@ -307,15 +308,7 @@ Lemma lamCongValid {t t'} (Vtt' : [Γ ,, F ||-v<l> t ≅ t' : G | VΓF | VG]) :
 Proof.
   constructor; intros.
   rewrite <-! subst_lam.
-  unshelve eapply irrLREq, lamCongRed.
-  + exact G[up_subst σ].
-  + exact G'[up_subst σ'].
-  + now eapply VF.
-  + cbn zeta.
-    now eapply validLRExt.
-  + now rewrite subst_prod.
-  + cbn zeta.
-    now eapply validLRExtTm.
+  now unshelve now eapply irrLR, lamCongRed, validPolyRedTm.
 Qed.
 
 
@@ -370,23 +363,16 @@ Lemma etaeqValid {f g}
   [Γ ||-v<l> f ≅ g : tProd F G | VΓ | VΠFG].
 Proof.
   constructor; intros ???? Vσ.
-  unshelve eapply irrLREq, etaeqRed.
-  1-4 : shelve.
-  + eapply VF, Vσ.
-  + eapply validLRExt, VG.
-  + now rewrite <- subst_prod.
+  change (tProd ?F ?G)[?σ] with (tProd F[σ] G[up_subst σ]).
+  unshelve eapply irrLR, etaeqRed; cycle 4.
   + replace (tApp f[_]⟨_⟩ _) with (eta_expand' Γ F f)[up_subst σ].
     replace (tApp g[_]⟨_⟩ _) with (eta_expand' Γ F g)[up_subst σ'].
     2-3: now erewrite <- subst_app, <- subst_up_wk1.
-    now unshelve now eapply irrLRExtTm, validLRExtTm.
-  + unshelve eapply irrLR, Vf; tea.
-    now eapply lrefl.
-  + instValid Vσ.
-    eapply irrLRConv; tea.
-    rewrite subst_prod.
-    eapply validTyExt.
-    - now eapply lrefl.
-    - now symmetry.
+    now unshelve now eapply validPolyRedTm.
+  + unshelve eapply irrLR, Vf; tea; now eapply lrefl.
+  + unshelve eapply irrLRConv, Vg; tea.
+    - now eapply urefl.
+    - eapply (lrefl VΠFG); now symmetry.
 Qed.
 
 End LambdaValid.
@@ -413,12 +399,12 @@ Proof.
   constructor; intros.
   erewrite <- subst_lam, <- subst_app, <- subst_up_wk1.
   etransitivity.
-  eapply irrLREq, etaRed.
-  + now rewrite <- subst_prod.
+  change (tProd ?F ?G)[?σ] with (tProd F[σ] G[up_subst σ]).
+  eapply irrLR, etaRed.
   + eapply lrefl.
     replace (tApp _ _) with (eta_expand' Γ F f)[up_subst σ]
     by now erewrite <- subst_app, subst_up_wk1.
-    unshelve eapply validLRExtTm, etaExpandValid, Vf; tea.
+    unshelve eapply validPolyRedTm, etaExpandValid, Vf; tea.
     now eapply lrefl.
   + instValid Vσσ'.
     now eapply irrLR.
