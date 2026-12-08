@@ -37,21 +37,22 @@ match t with
   | _ => k n t
 end.
 
-Definition headEval v head (k : nat) (t : term) : option (nat × nat) :=
+Definition headCandidate v head (k : nat) (t : term) : option (nat × nat) :=
   match t with tZero => Some (k, v) | _ => head t end.
-Definition headAlpha head (n : nat) (t : term) : option (nat × nat) := head t.
+Definition headNone head (n : nat) (t : term) : option (nat × nat) := head t.
 
-Definition headXi_aux (o : option (nat × nat)) := match o with
+Definition headBinder_aux (o : option (nat × nat)) := match o with
   Some (k, S v) => Some (k, v) |_ => None end.
-Definition headXi head (n : nat) (t : term) : option (nat × nat) := headXi_aux (head t).
+Definition headBinder head (n : nat) (t : term) : option (nat × nat) := headBinder_aux (head t).
 
 Fixpoint head (t : term) : option (nat × nat) :=
   match t with
- | tApp (tEval _ (tRel v)) t => term_under_nSucc (headEval v head) 0 t
+ | tApp (tEval _ (tRel v)) t => term_under_nSucc (headCandidate v head) 0 t
  | tApp (tEval _ _) t
- | tApp (tAlpha _) t => term_under_nSucc (headAlpha head) 0 t
+ | tApp (tAlpha _) t => term_under_nSucc (headNone head) 0 t
  | tXi _ t
- | tXXi _ t _ => term_under_nSucc (headXi head) 0 t
+ | tXXi _ t _ => term_under_nSucc (headBinder head) 0 t
+ | tApp t _
  | tNatElim _ _ _ t
  | tBoolElim _ _ _ t
  | tEmptyElim _ t
@@ -549,63 +550,67 @@ Section RenWhnf.
     | None => None
     end.
 
-  Fixpoint headAlpha_ren ρ ρε (head_ren : forall t, head t⟨ρ; ρε⟩ = ren_op ρ (head t))
+  Fixpoint headNone_ren ρ ρε (head_ren : forall t, head t⟨ρ; ρε⟩ = ren_op ρ (head t))
     i t {struct t} :
-    term_under_nSucc (headAlpha head) i t⟨ρ; ρε⟩ = ren_op ρ (term_under_nSucc (headAlpha head) i t) :=
+    term_under_nSucc (headNone head) i t⟨ρ; ρε⟩ = ren_op ρ (term_under_nSucc (headNone head) i t) :=
       match t as t'
       return head t'⟨ρ;ρε⟩ = ren_op ρ (head t') ->
         term_under_nSucc _ i t'⟨ρ;ρε⟩ = ren_op ρ (term_under_nSucc _ i t') with
-      | tSucc t => fun _ => headAlpha_ren ρ ρε head_ren (S i) t : term_under_nSucc _ (S i) t⟨ρ;ρε⟩ = ren_op ρ (term_under_nSucc _ (S i) t)
+      | tSucc t => fun _ => headNone_ren ρ ρε head_ren (S i) t : term_under_nSucc _ (S i) t⟨ρ;ρε⟩ = ren_op ρ (term_under_nSucc _ (S i) t)
       | _ => fun e => e
       end (head_ren t).
-  Fixpoint headEval_ren ρ ρε (head_ren : forall t, head t⟨ρ; ρε⟩ = ren_op ρ (head t))
+  Fixpoint headCandidate_ren ρ ρε (head_ren : forall t, head t⟨ρ; ρε⟩ = ren_op ρ (head t))
     v i t {struct t}:
-    term_under_nSucc (headEval (ρ v) head) i (ren_term ρ (Ren1_Alpha ρε t)) =
-    ren_op ρ (term_under_nSucc (headEval v head) i t) :=
+    term_under_nSucc (headCandidate (ρ v) head) i (ren_term ρ (Ren1_Alpha ρε t)) =
+    ren_op ρ (term_under_nSucc (headCandidate v head) i t) :=
       match t as t'
       return head t'⟨ρ;ρε⟩ = ren_op ρ (head t') ->
-        term_under_nSucc (headEval (ρ v) head) i (ren_term ρ (Ren1_Alpha ρε t')) =
-        ren_op ρ (term_under_nSucc (headEval v head) i t') with
-      | tSucc t => fun _ => headEval_ren ρ ρε head_ren v (S i) t
+        term_under_nSucc (headCandidate (ρ v) head) i (ren_term ρ (Ren1_Alpha ρε t')) =
+        ren_op ρ (term_under_nSucc (headCandidate v head) i t') with
+      | tSucc t => fun _ => headCandidate_ren ρ ρε head_ren v (S i) t
       | tZero => fun _ => eq_refl
       | _ => fun e => e
       end (head_ren t).
-  Lemma headXi_aux_ren ρ o : headXi_aux (ren_op (upRen_term_term ρ) o) = ren_op ρ (headXi_aux o).
+  Lemma headBinder_aux_ren ρ o : headBinder_aux (ren_op (upRen_term_term ρ) o) = ren_op ρ (headBinder_aux o).
   Proof. destruct o as [[n []]|]; reflexivity. Qed.
-  Fixpoint headXi_ren ρ ρε (head_ren : forall t, head t⟨upRen_term_term ρ; ρε⟩ = ren_op (upRen_term_term ρ) (head t)) i t {struct t}:
-    term_under_nSucc (headXi head) i t⟨upRen_term_term ρ;ρε⟩ = ren_op ρ (term_under_nSucc (headXi head) i t) :=
+  Fixpoint headBinder_ren ρ ρε
+    (head_ren : forall t, head t⟨upRen_term_term ρ; ρε⟩ =
+      ren_op (upRen_term_term ρ) (head t))
+    i t {struct t}:
+    term_under_nSucc (headBinder head) i t⟨upRen_term_term ρ;ρε⟩ =
+      ren_op ρ (term_under_nSucc (headBinder head) i t) :=
     match t as t'
       return head t'⟨upRen_term_term ρ;ρε⟩ = ren_op (upRen_term_term ρ) (head t') ->
-        term_under_nSucc (headXi head) i t'⟨upRen_term_term ρ;ρε⟩ =
-        ren_op ρ (term_under_nSucc (headXi head) i t') with
-      | tSucc t => fun _ => headXi_ren ρ ρε head_ren (S i) t
-      | tApp (tEval _ _) t
-      | tApp (tAlpha _) t
-      | tXi _ t | tXXi _ t _
-      | tNatElim _ _ _ t | tBoolElim _ _ _ t | tEmptyElim _ t | tTreeElim _ _ _ t
-      | tIdElim _ _ _ _ _ t | tEllElim _ _ _ _ _ _ t
-      | tFst t | tSnd t => fun e => eq_trans (f_equal headXi_aux e) (headXi_aux_ren _ _)
-      | _ => fun e => e
+        term_under_nSucc (headBinder head) i t'⟨upRen_term_term ρ;ρε⟩ =
+        ren_op ρ (term_under_nSucc (headBinder head) i t') with
+      | tSucc t => fun _ => headBinder_ren ρ ρε head_ren (S i) t
+      | _ => fun e => eq_trans (f_equal headBinder_aux e) (headBinder_aux_ren _ _)
       end (head_ren t).
 
-  Fixpoint head_ren ρ ρε t {struct t} : head t⟨ρ; ρε⟩ = ren_op ρ (head t).
-  Proof. refine
+
+  Fixpoint head_ren ρ ρε t {struct t} : head t⟨ρ; ρε⟩ = ren_op ρ (head t) :=
   match t as t' return head t'⟨ρ; ρε⟩ = ren_op ρ (head t') with
-  | tApp (tEval _ (tRel v)) t => headEval_ren ρ ρε (head_ren ρ ρε) v 0 t
-  | tApp (tEval _ _) t
-  | tApp (tAlpha _) t => headAlpha_ren ρ ρε (head_ren ρ ρε) 0 t
+  | tApp t u => let et := head_ren _ _ t in
+    match t as t' return head t'⟨ρ; ρε⟩ = ren_op ρ (head t') ->
+        head (tApp t' u)⟨ρ; ρε⟩ =  ren_op ρ (head (tApp t' u))with
+      | tEval _ (tRel v) => fun _ => headCandidate_ren ρ ρε (head_ren ρ ρε) v 0 u
+      | tEval _ _
+      | tAlpha _ => fun _ => headNone_ren ρ ρε (head_ren ρ ρε) 0 u
+      | _ as t' => fun et' : head (ren_term ρ (Ren1_Alpha ρε t')) = ren_op ρ (head t')
+          => et' : head (ren_term ρ (Ren1_Alpha ρε (tApp t' u))) = ren_op ρ (head (tApp t' u))
+    end et
   | tXi _ t
-  | tXXi _ t _ => headXi_ren ρ ρε (head_ren (upRen_term_term ρ) ρε) 0 t
+  | tXXi _ t _ => headBinder_ren ρ ρε (head_ren (upRen_term_term ρ) ρε) 0 t
   | tNatElim _ _ _ t
   | tBoolElim _ _ _ t 
   | tEmptyElim _ t
   | tTreeElim _ _ _ t
   | tFst t | tSnd t
   | tIdElim _ _ _ _ _ t
-  | tEllElim _ _ _ _ _ _ t => head_ren _ _ t : head (ren_term ρ (Ren1_Alpha ρε t)) = ren_op ρ (head t)
+  | tEllElim _ _ _ _ _ _ t => head_ren ρ ρε t : head (ren_term ρ (Ren1_Alpha ρε t)) = ren_op ρ (head t)
   | _ => eq_refl
   end.
-  Qed.
+
 
   Lemma nSucc_ren_inv {ρ ρε t u n} : nSucc n t = u⟨ρ; ρε⟩ -> ∑ t', t = t'⟨ρ; ρε⟩ /\ u = nSucc n t'.
   Proof.

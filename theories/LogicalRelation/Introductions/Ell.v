@@ -1227,77 +1227,665 @@ Ltac paupergtyping := eauto 20 with paupergtyping typeclass_instances.
 
 
 
-(* Lemma dEval'Red {Γ d d' n n' l} (wfΓ : [|- Γ]) :
-  [Γ ||-< l > d ≅ d' : _ | treeRed (l:=l) wfΓ] ->
-  [Γ ||-< l > n ≅ n' : _ | NtoBRed (l:=l) wfΓ] ->
-  [Γ ||-< l > dEval' Γ d n ≅ dEval' Γ d' n' : _ | natRed (l:=l) wfΓ].
-Proof.
-  intros Rdd' Rnn'.
-  unfold dEval'.
-  unshelve eapply irrLREq, treeElimRedEq; tea.
-  + intros ??????.
-    now eapply natRed.
-  + now eapply NtoNRed.
-  + unfold elimNodeHypTy'.
-    change [Γ ||-< l > arr' Γ tNat (arr' Γ tTree (arr' Γ tTree (arr' Γ tNat (arr' Γ tNat tNat))))].
-    now eapply ArrRedTy, ArrRedTy, ArrRedTy, ArrRedTy, ArrRedTy; first [eapply natRed | eapply treeRed].
-  + reflexivity.
-  + now eapply wft_term, ty_nat, wfc_cons, wft_term, ty_tree.
-  + now eapply wft_term, ty_nat, wfc_cons, wft_term, ty_tree.
-  + now eapply convty_term, convtm_nat, wfc_cons, wft_term, ty_tree.
-  + unshelve eapply irrLR, Wpack_return, canonPi_inv, Build_PiRedTmEq'.
-    2,3: shelve.
-    - eapply (SArrRedTy (B:=tNat) (B':=tNat)); now eapply SnatRed.
-    - tea.
-    - econstructor; [eapply redtmwf_refl, (ty_id' (A:=tNat)), wft_term, ty_nat; tea|].
-      constructor.
-      { eapply wft_term, ty_nat; tea. }
-      { eapply convty_term, convtm_nat; tea. }
-      intros ??????.
-      eapply Split_return; tea.
-      intros Ξ wfΞ ρΞ oNtoN.
-      cbn. now unshelve now eapply SirrLR, SwkLR.
-    - econstructor; [eapply redtmwf_refl, (ty_id' (A:=tNat)), wft_term, ty_nat; tea|].
-      constructor.
-      { eapply wft_term, ty_nat; tea. }
-      { eapply convty_term, convtm_nat; tea. }
-      intros ??????.
-      eapply Split_return; tea.
-      intros Ξ wfΞ ρΞ oNtoN.
-      cbn. now unshelve now eapply SirrLR, SwkLR.
-    - cbn. eapply (convtm_id (A:=tNat) (A':=tNat) (B:=tNat) (C:=tNat)), convtm_convneu, convneu_var, ty_var, in_here'; tea;
-      [..| eapply wfc_cons; tea]; first [now eapply wft_term, ty_nat|now eapply convty_term, convtm_nat | constructor| idtac].
-    - intros ????? Rab.
-      eapply Split_return; tea.
-      intros Ξ wfΞ ρΞ oNtoN.
-      cbn -[ren1].
-      rewrite <-! wk_lam.
-      unshelve eapply SirrLR, SwkLR.
-      2: shelve.
-      all: tea.
-      * now eapply SnatRed.
-      * eapply SredSubstTmEq.
-        2,3: eapply (redtm_beta (B:=tNat)).
-       ++ eapply SirrLR, Rab.
-       ++ eapply wft_term, ty_nat; tea.
-       ++ eapply ty_var, in_here'.
-          eapply wfc_cons, wft_term, ty_nat; tea.
-       ++ now escape.
-       ++ eapply wft_term, ty_nat; tea.
-       ++ eapply ty_var, in_here'.
-          eapply wfc_cons, wft_term, ty_nat; tea.
-       ++ now escape.
-  + unfold dEvalNode'.
-    eapply irrLR, Wpack_return.
-    econstructor.
 
 
 Section Xi.
+
+  Inductive RedAlgSucc (L : list ell) : term -> term -> Type :=
+    | redSucc {t u v} : @RedClosureAlg L t (tSucc u) -> RedAlgSucc L u v -> RedAlgSucc L t (tSucc v)
+    | redOther {t u} : @RedClosureAlg L t u -> RedAlgSucc L t u.
+
+  Lemma RedAlgSuccpredRedC L t u v : [ L | t ⤳* u] -> RedAlgSucc L u v -> RedAlgSucc L t v.
+  Proof.
+    intros rtu ruv.
+    induction ruv.
+    - eapply redSucc, ruv.
+      now etransitivity.
+    - constructor; now etransitivity.
+  Qed.
+
+
+  Definition RedNatDNFConcl Γ n n' := 
+    ∑ (k : nat), (RedAlgSucc Γ.(Fctx) n (nat_to_term k) × RedAlgSucc Γ.(Fctx) n' (nat_to_term k)) +
+      ∑ (ne ne' : term), [Γ ||-NeNf ne ≅ ne' : tNat] × RedAlgSucc Γ.(Fctx) n (nSucc k ne) × RedAlgSucc Γ.(Fctx) n' (nSucc k ne').
+
+  Lemma RedNatDNFaux Γ l
+    (NN : [Γ ||-Nat tNat ≅ tNat])
+    (RN := LRNat_ l NN) :
+    (forall n n' (Rnn' : [Γ ||-S<l> n ≅ n' : _ | RN]),
+      RedNatDNFConcl Γ n n') ×
+    (forall n n' (Rnn' : NatPropEq Γ n n'),
+      RedNatDNFConcl Γ n n').
+  Proof.
+    apply NatRedEqInduction.
+    + intros n n' nf nf' [_ r%redtm_sound] [_ r'%redtm_sound] _ _ rnf.
+      destruct rnf as [k [[rnf rnf']| (ne&ne'&Rne&rne&rne')]].
+      - exists k; left.
+        split; eapply RedAlgSuccpredRedC; tea.
+      - exists k; right.
+        exists ne, ne'.
+        split; tea; split; eapply RedAlgSuccpredRedC; tea.
+    + exists 0; left.
+      split; do 2 constructor.
+    + intros ?? _ [k [[rnf rnf']| (ne&ne'&Rne&rne&rne')]].
+      - exists (S k); left. cbn.
+        split; eapply redSucc.
+        1,3: constructor.
+        all: tea.
+      - exists (S k); right; exists ne, ne'; cbn.
+        split; tea; split; eapply redSucc.
+        1,3: constructor.
+        all: tea.
+    + intros ne ne' Rne.
+      exists 0; right; exists ne, ne'.
+      split; tea; split; do 2 constructor.
+  Qed.
+
+  Lemma RedNatDNF 
+    `(wfΓ : [|- Γ]) `(Rn : [Γ ||-S< l > n ≅ n' : _ | SnatRed (l:=l) wfΓ]) :
+      RedNatDNFConcl Γ n n'.
+  Proof.
+    now eapply (SirrLR (LRNat_ l (natRedTy wfΓ))), RedNatDNFaux in Rn.
+  Qed.
+
+  Fixpoint head2 (t : term) : option (nat × nat) :=
+    match t with
+   | tApp (tAlpha v) t => term_under_nSucc (headCandidate v head2) 0 t
+   | tApp (tEval _ _) t
+   | tXi _ t
+   | tXXi _ t _ => term_under_nSucc (headNone head2) 0 t
+   | tApp t _
+   | tNatElim _ _ _ t
+   | tBoolElim _ _ _ t
+   | tEmptyElim _ t
+   | tTreeElim _ _ _ t
+   | tFst t
+   | tSnd t
+   | tIdElim _ _ _ _ _ t
+   | tEllElim _ _ _ _ _ _ t => head2 t
+   | _ => None
+  end.
+
+
+  Lemma under_nSucc_nSucc {A} n i k head : term_under_nSucc head i (nSucc k n) = term_under_nSucc head (k + i) n :> A.
+  Proof.
+    induction k in i |-*.
+    - cbn. reflexivity.
+    - cbn. etransitivity. eapply IHk.
+      f_equal. symmetry. eapply plus_n_Sm.
+  Qed.
+
+  Lemma headCandidate_nat_to_term v i k head:
+    term_under_nSucc (headCandidate v head) i (nat_to_term k) = Some (i + k, v).
+  Proof.
+    etransitivity. eapply under_nSucc_nSucc.
+    cbn. do 2 f_equal. eapply PeanoNat.Nat.add_comm.
+  Qed.
+
+  Lemma headAppNe n t : whne n -> head (tApp n t) = head n.
+  Proof.
+    intros nen.
+    induction nen.
+    all: try reflexivity.
+  Qed.
+
+  Lemma head2App u t k v : head2 u = Some (k, v) -> head2 (tApp u t) = Some (k, v).
+  Proof.
+    intros hu.
+    destruct u; try eapply hu; try inversion hu.
+  Qed.
+
+  Lemma substIntoAlpha i n (σ : nat -> term) : tAlpha i = n[σ] -> n = tAlpha i \/ exists v, n = tRel v.
+  Proof.
+    intros sn.
+    destruct n; try now inversion sn.
+  Qed.
+
+  Lemma substIntoEval ℓ t n (σ : nat -> term) : tEval ℓ t = n[σ] -> (exists n', n = tEval ℓ n')  \/ exists v, n = tRel v.
+  Proof.
+    intros sn.
+    destruct n; try now inversion sn.
+  Qed.
+
+Arguments list_index' : clear implicits.
+
+  Definition Fcons_index L i k b : list_index L -> list_index (Fcons L i k b).
+  Proof.
+    induction L, i  as [a L |a L] using index_induction.
+    - exact id.
+    - intros [|j].
+      + exact index_0.
+      + change (list_index' (list_index (Fcons L i k b))).
+          eapply index_S, IHi, j.
+  Defined.
+
+  Lemma Fcons_index_to_nat L i k b j :
+    index_to_nat (Fcons_index L i k b j) = index_to_nat j.
+  Proof.
+    induction L, i  as [a L |a L] using index_induction.
+    - reflexivity.
+    - destruct j as [|j].
+      + reflexivity.
+      + refine (f_equal S (IHi _ _)).
+  Qed.
+
+  Lemma Fcons_at L i k b : list_at (Fcons L i k b) (Fcons_index L i k b i) =
+    cons_ell (list_at L i) k b.
+  Proof.
+    induction L, i  as [a L |a L] using index_induction.
+    + reflexivity.
+    + eapply IHi.
+  Qed.
+  Fixpoint head2CandidateRed (L : list ell) v (k : newnat (list_at L v))
+    (head2Red : forall t, head2 t = Some (k : nat, v : nat) -> forall b, {t' & [Fcons L v k b | t ⤳ t']})
+    t n m {struct t} : term_under_nSucc (headCandidate n head2) m t = Some (k : nat, v : nat) ->
+      forall b, {t' & [Fcons L v k b | tApp (tAlpha n) (nSucc m t) ⤳ t']}.
+  Proof.
+    intros ht b.
+    specialize (head2Red t) as IHt.
+    destruct t; try solve [inversion ht].
+    all: try (specialize (IHt ht b) as [t' rt'];
+      eexists; eapply alphaSubst, rt').
+    + cbn in ht.
+      inversion ht; subst.
+      erewrite <- Fcons_index_to_nat.
+      eexists.
+      eapply alphaRed.
+      rewrite Fcons_at. exact in_cons_ell_head.
+    + rewrite nSuccswap.
+      exact (head2CandidateRed L v k head2Red t n (S m) ht b).
+  Defined.
+
+  Fixpoint head2NoneRed (L : list ell) v (k : newnat (list_at L v))
+    (head2Red : forall t, head2 t = Some (k : nat, v : nat) -> forall b, {t' & [Fcons L v k b | t ⤳ t']})
+    t m {struct t} : term_under_nSucc (headNone head2) m t = Some (k : nat, v : nat) ->
+      forall b, ∑ m' u t', (t = nSucc m' u) × [Fcons L v k b | u ⤳ t'].
+  Proof.
+    intros ht b.
+    specialize (head2Red t) as IHt.
+    destruct t; try solve [inversion ht].
+    all: try (specialize (IHt ht b) as [t' rt'];
+    exists 0; do 2 eexists;
+    eapply pair, rt'; reflexivity).
+    clear IHt.
+    specialize (head2NoneRed _ _ k head2Red t (S m) ht b ) as IHt.
+    destruct IHt as (m'&u&t'&->&ru).
+    exists (S m'); do 2 eexists.
+    eapply pair, ru; reflexivity.
+  Defined.
+
+
+  Fixpoint head2Red (L : list ell) v (k : newnat (list_at L v)) t {struct t}: head2 t = Some (k : nat, v : nat) ->
+    forall b, {t' & [Fcons L v k b | t ⤳ t'] }.
+  Proof.
+    intros ht b.
+    destruct t; try solve [inversion ht].
+    all: try solve [cbn in ht;
+      specialize (head2Red L v k _ ht b) as [t' rt'];
+      eexists; constructor; eapply rt'].
+    + pose proof (IHt1 := fun L v k => head2Red L v k t1).
+      destruct t1; try solve [inversion ht].
+      all: try (specialize (IHt1 L _ _ ht b);
+        destruct IHt1;
+        eexists; now constructor).
+      - cbn in ht.
+        eapply (head2CandidateRed L v k (head2Red L v k) t2 n O), ht.
+      - destruct (head2NoneRed L v k (head2Red L v k) t2 O ht b)
+          as (m'&u&t'&->&ru).
+        eexists.
+        eapply evalSubst, ru.
+    + cbn in ht.
+      destruct (head2NoneRed L v k (head2Red L v k) _ O ht b)
+        as (m'&u&t'&->&ru).
+      eexists; constructor; eapply ru.
+    + cbn in ht.
+      destruct (head2NoneRed L v k (head2Red L v k) _ O ht b)
+        as (m'&u&t'&->&ru).
+      eexists; constructor; eapply ru.
+  Qed.
+
+  Lemma headevalrelnat_to_term ℓ k v : head (tApp (tEval ℓ (tRel v)) (nat_to_term k)) = Some (k, v).
+  Proof.
+    cbn. change (k, v) with (0+ k, v).
+    generalize 0 as n.
+    induction k; intros n.
+    + now rewrite <- plus_n_O.
+    + rewrite <- plus_n_Sm. eapply IHk.
+  Qed.
+
+  Lemma headalphanSucc i k t : whne t -> head (tApp (tAlpha i) (nSucc k t)) = head t.
+  Proof.
+    intros net.
+    cbn.
+    generalize 0 as n.
+    induction k.
+    + inversion net; subst; reflexivity.
+    + cbn. easy.
+  Qed.
+
+  Lemma headevalnSucc ℓ k u t : whne t -> head (tApp (tEval ℓ u) (nSucc k t)) = head t.
+  Proof.
+    intros net.
+    cbn.
+    generalize 0 as n.
+    induction k.
+    + destruct u; inversion net; subst; reflexivity.
+    + cbn. easy.
+  Qed.
+
+  Lemma headBinderhead n k v m :
+    head n = Some (k, S v) ->
+    term_under_nSucc (headBinder head) m n = Some (k, v).
+  Proof.
+    intros hn.
+    destruct n; try exact (f_equal headBinder_aux hn).
+    inversion hn.
+  Qed.
+
+  Lemma headxinSucc ℓ t k v kv : whne t -> head t = Some (kv, S v) -> head (tXi ℓ (nSucc k t)) = Some (kv, v).
+  Proof.
+    intros et.
+    cbn.
+    rewrite under_nSucc_nSucc.
+    now eapply headBinderhead.
+  Qed.
+
+  Lemma headxxinSucc ℓ t k v kv u : head t = Some (kv, S v) -> head (tXXi ℓ (nSucc k t) u) = Some (kv, v).
+  Proof.
+    intros et.
+    cbn.
+    rewrite under_nSucc_nSucc.
+    now eapply headBinderhead.
+  Qed.
+
+
+  Lemma subst_Alpha {n} {σ : substitution} : tAlpha (subst_alpha σ n) = (tAlpha n)[σ].
+  Proof. reflexivity. Qed.
+
+  Lemma headheadBinder_aux {o k v} : headBinder_aux o = Some (k, v) ->
+    ∑ v', o = Some (k, S v').
+  Proof.
+    intros ho.
+    destruct o as [[k' [|v']]|]; inversion ho; subst.
+    eexists; reflexivity.
+  Qed.
+
+  Lemma headheadBinder {i m k v} :
+    term_under_nSucc (headBinder head) i m = Some (k, v) ->
+    ∑ m' j v', m = nSucc j m' × head m' = Some (k, S v').
+  Proof.
+    intros hm.
+    induction m in i, hm |- *; try solve [inversion hm |
+      specialize (headheadBinder_aux hm) as [v' ho];
+      eexists; exists O; eexists; split; [reflexivity|eapply ho]].
+    specialize (IHm (S i) hm) as (m'&j&v'&->&hm').
+    now exists m', (S j), v'.
+  Defined.
+
+Axiom TODO : forall {A}, A.
+
+  Fixpoint headNonewhne {m i k v} (headwhne : forall m k v, head m = Some(k, v) -> whne m) :
+    term_under_nSucc (headNone head) i m = Some (k, v) ->
+    ∑ m' j, whne m' × m = nSucc j m'.
+  Proof.
+    intros hm.
+    destruct m; try solve [inversion hm|
+      eexists; exists O; split; [|reflexivity];
+      constructor; eapply headwhne, hm].
+    + eapply TODO.
+    + specialize (headNonewhne m _ k v headwhne hm) as (m'&j&nem'&em').
+      exists m', (S j).
+      split.
+      - assumption.
+      - eapply (f_equal tSucc em').
+    + cbn in hm.
+      eexists; exists O; split; [|reflexivity].
+      eapply headheadBinder in hm as (m'&j&v'&->&hm').
+      eapply whne_tXi, hm'.
+      eapply headwhne, hm'.
+    + cbn in hm.
+      eexists; exists O; split; [|reflexivity].
+      eapply headheadBinder in hm as (m'&j&v'&->&hm').
+      eapply whne_tXXi, hm'.
+      eapply headwhne, hm'.
+  Qed.
+
+  Fixpoint headwhne {m k v} {struct m} : head m = Some (k, v) -> whne m.
+  Proof.
+    intros hm.
+    destruct m; try solve [inversion hm| constructor; eauto].
+    + specialize (headwhne m1) as IHm1. Guarded.
+      destruct m1; try solve [inversion hm| constructor; eapply IHm1, hm].
+      -  cbn in hm. 
+      cbn in hm.
+    
+    induction m in k, v, hm |-*; try solve [inversion hm| constructor; eauto].
+    + destruct m1; try solve [inversion hm| constructor; eauto].
+      - cbn in hm.
+      - inversion hm.
+      admit.
+    + destruct m.
+      - 
+      cbn in hm.
+
+  Lemma whne_head_subst {m k v σ} : whne m -> head m = Some (k, v) -> (forall v', (tRel v)[σ] <> tRel v') ->
+    head m[σ] = None.
+  Proof.
+    intros nem hm hv.
+    induction nem; try solve [eapply IHnem, hm].
+    + inversion hm.
+    + rewrite headevalrelnat_to_term in hm.
+      inversion hm; subst; clear hm.
+      rewrite <- subst_app, subst_nat_to_term, <- subst_eval.
+      revert hv.
+      generalize (tRel v)[σ].
+      intros t hv.
+      destruct t.
+      all: try (unfold nat_to_term; cbn; rewrite under_nSucc_nSucc; reflexivity).
+      specialize (hv n0 eq_refl) as [].
+    + destruct nem; try solve [eapply IHnem, hm].
+      inversion hm.
+    + 
+
+
+  Lemma whne_head_subst {m k σ v v'} : whne m -> head m = Some (k, v) -> (tRel v)[σ] = tRel v' ->
+    whne m[σ] × head m[σ] = Some (k, v').
+  Proof.
+    intros nem em substv.
+    induction nem in σ, v, v', substv, k, em |- *; try solve [inversion em |
+      specialize (IHnem _ _ _ _ em substv) as [IHne IHe]; split; tea; now constructor].
+    + rewrite headevalrelnat_to_term in em. inversion em; subst; clear em.
+      rewrite <- subst_app, <- subst_eval, subst_nat_to_term, substv.
+      split.
+      - now eapply whne_tEvalRel.
+      - eapply headevalrelnat_to_term.
+    + destruct nem; try solve [specialize (IHnem _ _ _ _ em substv) as [IHne IHe];
+        split; tea; now constructor].
+      inversion em.
+    + rewrite headalphanSucc in em by tea.
+      specialize (IHnem _ _ _ _ em substv) as [IHne IHe].
+      rewrite <- subst_app, <- subst_Alpha, subst_nSucc.
+      rewrite headalphanSucc by tea.
+      split; tea.
+      now constructor.
+    + rewrite headevalnSucc in em by eapply nem.
+      specialize (IHnem _ _ _ _ em substv) as [IHne IHe].
+      rewrite <- subst_app, <- subst_eval, subst_nSucc.
+      rewrite headevalnSucc by tea.
+      split; tea.
+      now constructor.
+    + erewrite headxinSucc in em by tea.
+      inversion em; subst; clear em.
+      specialize (IHnem _ (up_subst σ) (S v) (S v') e
+        (f_equal (ren_term shift) substv)) as [IHne IHe].
+      rewrite <- subst_xi, subst_nSucc.
+      erewrite headxinSucc by tea.
+      split; now econstructor.
+    + erewrite headxxinSucc in em by tea.
+      inversion em; subst; clear em.
+      specialize (IHnem _ (up_subst σ) (S v) (S v') e
+        (f_equal (ren_term shift) substv)) as [IHne IHe].
+      rewrite <- subst_xxi, subst_nSucc.
+      erewrite headxxinSucc by tea.
+      split; now econstructor.
+  Qed.
+
+  Lemma whne_up_subst {m k σ} : whne m -> head m = Some (k, 0) ->
+    whne m[up_subst σ] × head m[up_subst σ] = Some (k, 0).
+  Proof.
+    intros nem em.
+    now eapply whne_head_subst.
+  Qed.
+
+
+  Lemma whne_up_term_term {m k σ} : whne m -> head m = Some (k, 0) ->
+    whne m[up_term_term σ] × head m[up_term_term σ] = Some (k, 0).
+  Proof.
+    intros nem em.
+    rewrite to_subst_sound, up_to_subst.
+    now eapply whne_up_subst.
+  Qed.
+
+  Lemma headsubsthead2 t (net : whne t) (σ : nat -> term) v v' k ℓ L t' :
+    head t = Some (k, v) -> tBox ℓ (tAlpha v') = σ v -> [L | t[σ] ⤳ t'] -> head2 t' = Some (k, v').
+  Proof.
+    intros ht sv rt.
+    induction net in k, σ, v', v, sv, t', ht, rt |-*.
+    - inversion ht.
+    - cbn in *.
+      rewrite headCandidate_nat_to_term in ht; cbn in ht.
+      inversion ht; subst; clear ht.
+      destruct sv.
+      rewrite <- nat_to_term_subst in rt.
+      inversion rt; subst; clear rt.
+      { inversion H11. }
+      { eapply symmetry, nSucc_nat_to_term in H11 as [[] <-]; inversion H12. }
+      eapply nat_to_term_inj in H12 as <-.
+      eapply headCandidate_nat_to_term.
+    - rewrite headAppNe in ht by eapply net.
+      cbn in rt; inversion rt; subst; clear rt.
+      + inversion net; subst; clear net.
+        { inversion ht. }
+        all: inversion H9.
+      + now eapply head2App, IHnet, H11.
+      + eapply substIntoAlpha in H8 as [-> | [w ->] ];
+          inversion ht.
+      + eapply substIntoAlpha in H9 as [-> | [w ->] ];
+          inversion ht.
+      + eapply substIntoEval in H8 as [[m ->] | [w ->] ];
+          inversion ht.
+      + eapply substIntoEval in H8 as [[m ->] | [w ->] ];
+          inversion ht.
+      + eapply substIntoEval in H9 as [[m ->] | [w ->] ];
+          inversion ht.
+    - cbn in ht.
+      inversion rt; subst; clear rt.
+      + cbn. now eapply IHnet, H13.
+      + destruct n; try now inversion H12; inversion ht.
+      + destruct n; try now inversion H12; inversion ht.
+    - cbn in ht.
+      inversion rt; subst; clear rt.
+      + cbn. now eapply IHnet, H13.
+      + destruct n; try now inversion H12; inversion ht.
+      + destruct n; try now inversion H12; inversion ht.
+    - cbn in ht.
+      inversion rt; subst; clear rt.
+      cbn. now eapply IHnet, H11.
+    - cbn in ht.
+      inversion rt; subst; clear rt.
+      + cbn. now eapply IHnet, H13.
+      + destruct n; try now inversion H12; inversion ht.
+      + destruct n; try now inversion H12; inversion ht.
+    - cbn in ht.
+      inversion rt; subst; clear rt.
+      + cbn. now eapply IHnet, H9.
+      + destruct p; try now inversion H9; inversion ht.
+    - cbn in ht.
+      inversion rt; subst; clear rt.
+      + cbn. now eapply IHnet, H9.
+      + destruct p; try now inversion H9; inversion ht.
+    - cbn in ht.
+      inversion rt; subst; clear rt.
+      + destruct e; try now inversion H14; inversion ht.
+      + cbn. now eapply IHnet, H15.
+    - cbn in ht.
+      inversion rt; subst; clear rt.
+      + inversion H11.
+      + rewrite <- nSucc_subst in H10.
+        eapply nSucc_eq_inv in H10 as [[-> ->] | [(m&->&<-) |(m&?&->) ]].
+        * assert (head t = Some (k, v)).
+          { rewrite under_nSucc_nSucc in ht.
+            destruct t; try apply ht.
+            inversion net. }
+          specialize (IHnet _ _ _ _ _ H8 sv H11).
+          cbn. rewrite under_nSucc_nSucc.
+          destruct n'; try eapply IHnet.
+          all: inversion IHnet.
+        * inversion H11.
+        * rewrite under_nSucc_nSucc in ht.
+          destruct t; try now inversion H8.
+          { inversion ht. }
+          { inversion net. }
+      + rewrite <- nSucc_subst in H10.
+        eapply nSucc_nat_to_term in H10 as [k'].
+        destruct k'.
+        * cbn in H8. rewrite under_nSucc_nSucc in ht.
+          destruct t; try inversion H8.
+          { inversion ht. }
+          { inversion ht. }
+        * cbn in H8. rewrite under_nSucc_nSucc in ht.
+          destruct t; try inversion H8.
+          { inversion ht. }
+          { inversion net. }
+    - inversion rt; subst; clear rt.
+      + inversion H11.
+      + rewrite <- nSucc_subst in H11.
+        eapply nSucc_eq_inv in H11 as [[-> ->] | [(m&->&<-) |(m&?&->) ]].
+        * assert (head t = Some (k, v)).
+          { destruct u; cbn in ht; rewrite under_nSucc_nSucc in ht;
+            destruct t; try apply ht; inversion net. }
+          specialize (IHnet _ _ _ _ _ H8 sv H12).
+          cbn. rewrite under_nSucc_nSucc.
+          destruct t'0; try eapply IHnet.
+          inversion IHnet.
+        * inversion H12.
+        * destruct t; try now inversion H8.
+          { cbn in ht. rewrite under_nSucc_nSucc in ht.
+            destruct u; inversion ht.
+            rewrite under_nSucc_nSucc in ht.
+            cbn in ht. inversion ht. }
+          { inversion net. }
+      + rewrite <- nSucc_subst in H11.
+        destruct u; inversion H10; clear H10.
+        cbn in ht.
+        eapply nSucc_nat_to_term in H11 as [k'].
+        destruct k'.
+        * rewrite under_nSucc_nSucc in ht.
+          destruct t; inversion H8.
+          { inversion ht. }
+          { inversion net. }
+        * rewrite under_nSucc_nSucc in ht.
+          destruct t; inversion H8.
+          { inversion ht. }
+          { inversion net. }
+      + rewrite <- nSucc_subst in H11.
+        eapply nSucc_nat_to_term in H11 as [k'].
+        destruct k'.
+        * destruct t; inversion H8.
+          { destruct u; inversion H10; clear H10.
+            { cbn in ht. rewrite under_nSucc_nSucc in ht.
+              inversion ht. }
+            { cbn in ht. rewrite under_nSucc_nSucc in ht.
+              inversion ht. } }
+          { inversion net. }
+        * destruct t; inversion H8.
+          { destruct u; inversion H10; clear H10.
+            { cbn in ht. rewrite under_nSucc_nSucc in ht.
+              inversion ht. }
+            { cbn in ht. rewrite under_nSucc_nSucc in ht.
+              inversion ht. } }
+          { inversion net. }
+    - cbn in ht.
+      rewrite under_nSucc_nSucc in ht.
+      erewrite headBinderhead in ht by eapply e.
+      inversion ht; subst; clear ht.
+      inversion rt; subst; clear rt.
+      + rewrite <- nSucc_subst in H10.
+        eapply nSucc_eq_inv in H10 as [[-> ->] | [(m&->&<-) |(m&?&->) ]].
+        * specialize (IHnet (up_term_term σ) (S v) v' _ n' e).
+          cbn in IHnet. rewrite <- sv in IHnet. specialize (IHnet eq_refl H11).
+          cbn. rewrite under_nSucc_nSucc, <- IHnet.
+          destruct n'; try reflexivity.
+          inversion IHnet.
+        * inversion H11.
+        * destruct n; inversion H8.
+          { inversion e. }
+          { inversion net. }
+      + rewrite <- nSucc_subst in H10.
+        eapply nSucc_nat_to_term in H10 as [k'].
+        destruct k'.
+        * destruct n; inversion H8.
+          { inversion e. }
+          { inversion net. }
+        * destruct n; inversion H8.
+          { inversion e. }
+          { inversion net. }
+      + rewrite <- nSucc_subst in H9.
+        eapply nSucc_eq_inv in H9 as [[-> ->] | [(m&->&<-) |(m&?&->) ]].
+        * cbn.
+        
+        
+          
+          cbn in ht. cbn.
+      
+       cbn.
+      cbn in ht.
+            cbn in ht.
+        destruct u; inversion H10; clear H10.
+        * cbn in ht.
+          destruct 
+          destruct t; 
+        
+          cbn in ht.
+        admit.
+        * cbn in ht. inversion H11.
+      
+          cbn. rewrite under_nSucc_nSucc.
+          destruct n'.
+          -- cbn.
+        in ht.
+        
+       cbn.
+        inversion ht.
+      specialize (IHnet _ ht). ; clear IHnet.
+      + 
+      inversion ht.
+        destruct n; inversion H8; subst.
+        inversion ht. inversion ht.
+        specialize (IHnet _ (eq_trans (eq_sym (headAppNe _ _ net)) ht) H11).
+        clear H11.
+        destruct u; try eapply IHnet.
+        inversion IHnet.
+        inversion IHnet.
+        all: try inversion IHnet.
+        
+    specialize (IHnet (tApp t' t[σ])).
+      + erewrite <- headAppNE; eassumption.
+      + clear IHnet.
+        cbn in rt.
+        inversion rt; subst; clear rt.
+        * inversion net; subst; clear net. inversion ht.
+        * 
+          
+         cbn in H9. cbn in ht. inversion H9. 
+        eapply ht.
+    inversion net; subst.
+      inversion 1.
+      shelve.
+      inversion 1.
+     
+      cbn.
+        inversion H12.
+       nSucc_handler.
+      + 
+      c
+    change (tApp (tEval ?ℓ ?t) ?n)[?σ] with (tApp (tEval ℓ t[σ]) n[σ]). cbn. intros.
+    
+      
+
+
+  Inductive FactoredRedAlg ℓ ℓ' (ρε : ℓ' ≤ε ℓ) : term -> term 
+
+(*   Lemma treeOfRed_to_RedOfTree {Γ n n'}: Split (fun Δ wfΔ (ρ : Δ ≤ Γ) => RedNatDNFConcl Δ n⟨ρ⟩ n'⟨ρ⟩) -> True. *)
+
+
   Context {Γ l ℓ m m'} {wfΓ : [|- Γ]}
     (RD := treeRed (l:=l) wfΓ)
     (Rℓ := EllRed (l:=l) (ℓ:=ℓ) wfΓ)
     (Rmm'ext : forall Δ (ρ : Δ ≤ Γ) (wfΔ : [|-Δ]), forall t t', [Δ ||-< l > t ≅ t' : ℓ | EllRed (l:=l) wfΔ] ->
       [Δ ||-< l > m⟨wk_up ℓ ρ⟩[t..] ≅ m'⟨wk_up ℓ ρ⟩[t'..] : _ | natRed (l:=l) wfΔ ]).
+
+
   Lemma xiRed : [Γ ||-< l > tXi ℓ m ≅ tXi ℓ m' : _ |RD].
   Admitted.
 
@@ -1321,7 +1909,7 @@ Section Xi.
     (Vℓ := ellValid (l:=l) (ℓ:=ℓ) VΓ) (VΓℓ := validSnocℓ VΓ Vℓ) :
     [Γ,, ℓ ||-v< l > m ≅ m' : _ | _ | natValid VΓℓ] ->
     [Γ ||-v< l > tXi ℓ m ≅ tXi ℓ m' : _ | _ |treeValid VΓ].
- *)
+
 
 
 End Ell.
